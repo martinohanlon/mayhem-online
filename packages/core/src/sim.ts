@@ -1,0 +1,401 @@
+import { Input } from "./input";
+import { LevelData, Platform, isSolid } from "./level";
+import { SHIP_SIZE, ShipMasks } from "./mask";
+import { cosDeg, sinDeg } from "./tables";
+import { Tunables } from "./tunables";
+
+// Direct port of the original's per-tick logic (vaisseau/physics/command/collision/player_view),
+// at a FIXED 40 Hz step. Every `* (dt / 0.025)` in the original is exactly 1 here.
+// No graphics, no clock, no I/O, no Math.random, no Math.sin/cos.
+
+export interface Bullet { x: number; y: number; px: number; py: number; dx: number; dy: number; free: boolean }
+export interface Debris {
+  x: number; y: number; px: number; py: number; vx: number; vy: number; ax: number; ay: number;
+  impulsion: number; angle: number; active: boolean;
+}
+
+export interface Ship {
+  // px/py precise; x/y = truncated ints used for collision (as the original)
+  px: number; py: number; x: number; y: number;
+  vx: number; vy: number; ax: number; ay: number;
+  impactX: number; impactY: number; // floats (fix B1: the original truncated these to int)
+  angle: number; anglePrecise: number;
+  thrust: number; thrustMax: number;
+  fuel: number; shield: boolean; shieldForce: number; shieldDownPerTick: number;
+  landed: boolean; rebound: boolean; refueling: boolean;
+  fire: boolean; fireDelay: boolean;
+  explode: boolean; explodeTick: number;
+  lives: number;
+  /** true once the ship has run out of lives (stays dead). */
+  out: boolean;
+  bullets: Bullet[];
+  debris: Debris[];
+}
+
+export interface World {
+  tick: number;
+  level: LevelData;
+  /** one mask set per ship (ships can have different sprites) */
+  masks: ShipMasks[];
+  tunables: Tunables;
+  ships: Ship[];
+  /** platform index each ship spawns/respawns on (original: ship i -> platform i) */
+  spawns: number[];
+  /** match result; only decided when there are 2+ ships. winner: ship index, or -1 = draw (B3 fix) */
+  over: boolean;
+  winner: number;
+  overTick: number;
+}
+
+const MAX_BULLET_POOL = 50;
+const DEBRIS_COUNT = 8;
+
+export function spawnShip(ship: Ship, p: Platform, t: Tunables): void {
+  ship.x = Math.trunc((p.xmin + p.xmax) / 2) - 16;
+  ship.y = p.yflat - 29;
+  ship.px = ship.x; ship.py = ship.y;
+  ship.fuel = t.maxFuel; ship.shieldForce = t.maxShield;
+  ship.explodeTick = 0; ship.explode = false;
+  ship.thrustMax = t.thrustMax; ship.shieldDownPerTick = t.shieldDownPerTick;
+  ship.impactX = 0; ship.impactY = 0;
+  ship.ax = ship.ay = ship.vx = ship.vy = 0;
+  ship.thrust = 0; ship.shield = false;
+  ship.fire = false; ship.fireDelay = false;
+  ship.landed = true; ship.rebound = false; ship.refueling = false;
+  ship.angle = 0; ship.anglePrecise = 0;
+}
+
+export function createShip(level: LevelData, platformIndex: number, t: Tunables, lives = t.startLives): Ship {
+  const ship = { lives, out: false, bullets: [] as Bullet[], debris: [] as Debris[] } as Ship;
+  for (let i = 0; i < MAX_BULLET_POOL; i++) ship.bullets.push({ x: 0, y: 0, px: 0, py: 0, dx: 0, dy: 0, free: true });
+  for (let i = 0; i < DEBRIS_COUNT; i++)
+    ship.debris.push({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ax: 0, ay: 0, impulsion: 0, angle: 0, active: false });
+  spawnShip(ship, level.platforms[platformIndex], t);
+  return ship;
+}
+
+export function createWorld(
+  level: LevelData, masks: ShipMasks[], tunables: Tunables, shipCount: number, spawns?: number[],
+): World {
+  const sp = Array.from({ length: shipCount }, (_, i) => spawns?.[i] ?? i);
+  const ships: Ship[] = sp.map((p) => createShip(level, p, tunables));
+  return { tick: 0, level, masks, tunables, ships, spawns: sp, over: false, winner: -1, overTick: 0 };
+}
+
+/** Advance the world by exactly one 40 Hz tick. Mutates `w`. */
+export function step(w: World, inputs: ArrayLike<number>): void {
+  const t = w.tunables;
+  const ships = w.ships;
+
+  for (let i = 0; i < ships.length; i++) handleCommand(ships[i], inputs[i] | 0, t);
+  for (const s of ships) physics(s, w);
+  for (const s of ships) fuelShield(s, t);
+
+  megaCollisionTest(w);
+
+  for (const s of ships) { initShot(s, t); plotShots(s, w); }
+  for (const s of ships) explosionStep(s, w);
+  for (const s of ships) debrisStep(s, w);
+  for (const s of ships) wrapShip(s, w.level);
+
+  if (!w.over && ships.length >= 2) {
+    const alive = ships.filter((s) => !s.out);
+    if (alive.length <= 1) { w.over = true; w.winner = alive.length === 1 ? ships.indexOf(alive[0]) : -1; }
+  }
+  if (w.over) w.overTick++;
+  w.tick++;
+}
+
+export function explodeShip(s: Ship): void {
+  s.explode = true; s.thrust = 0; s.shield = false; s.fire = false;
+}
+
+// ---- command.cpp ------------------------------------------------------------
+function handleCommand(s: Ship, input: number, t: Tunables): void {
+  if (s.explode) return;
+  const left = (input & Input.LEFT) !== 0, right = (input & Input.RIGHT) !== 0;
+  const thrust = (input & Input.THRUST) !== 0, shield = (input & Input.SHIELD) !== 0, fire = (input & Input.FIRE) !== 0;
+
+  if (!s.landed || s.rebound) {
+    if (left) s.anglePrecise -= t.angleStep;
+    if (right) s.anglePrecise += t.angleStep;
+    s.anglePrecise = ((s.anglePrecise % 360) + 360) % 360;
+    s.angle = Math.trunc(s.anglePrecise);
+  }
+
+  if (shield) {
+    // Q1 (ruled: keep): holding shield, in ANY state, prevents thrust.
+    s.shield = true;
+    s.thrust = 0;
+  } else if (s.fuel > 0 && thrust) {
+    s.thrust = s.thrustMax; s.shield = false; s.landed = false;
+  } else {
+    s.thrust = 0; s.shield = false;
+  }
+
+  s.fireDelay = fire && !s.fire && !s.shield; // fire on the press edge only (Q3: keep)
+  s.fire = fire && !s.shield;
+}
+
+// ---- physics.cpp ------------------------------------------------------------
+function physics(s: Ship, w: World): void {
+  const t = w.tunables;
+  s.rebound = false;
+  if (!s.explode) {
+    if (!s.landed) {
+      s.ax = s.thrust * sinDeg(s.angle);
+      s.ay = t.gravity + s.thrust * -cosDeg(s.angle);
+      if (s.impactX || s.impactY) {
+        s.ax += t.impactCoeff * s.impactX;
+        s.ay += t.impactCoeff * s.impactY;
+        s.impactX = s.impactY = 0;
+      }
+      s.vx += t.accelCoeffX * s.ax;
+      s.vy += t.accelCoeffY * s.ay;
+      s.vx *= t.xFriction;
+      s.vy *= t.yFriction;
+      s.px += t.velCoeffX * s.vx;
+      s.py += t.velCoeffY * s.vy;
+    } else {
+      s.ax = s.ay = s.vx = s.vy = 0;
+    }
+  }
+  s.x = Math.trunc(s.px);
+  s.y = Math.trunc(s.py);
+  for (const p of w.level.platforms) s.rebound = testLanded(s, p, t) || s.rebound;
+}
+
+function testLanded(s: Ship, p: Platform, t: Tunables): boolean {
+  const xmin = p.xmin - 9, xmax = p.xmax - 23, yflat = p.yflat - 29;
+  const upright = s.angle <= t.landAngleWindow || s.angle >= 360 - t.landAngleWindow;
+  if (xmin <= s.x && s.x <= xmax && s.y >= yflat && s.y <= yflat + 3 && s.vy > 0 && upright) {
+    s.vy = -(s.vy / t.landBounceDivY);
+    s.vx = s.vx / t.landBounceDivX;
+    s.angle = 0; s.anglePrecise = 0;
+    s.y = yflat; s.py = yflat;
+    if (-t.landedSpeedLimit <= s.vx && s.vx < t.landedSpeedLimit && -t.landedSpeedLimit < s.vy && s.vy < t.landedSpeedLimit) {
+      s.landed = true;
+    }
+    return true;
+  }
+  return false;
+}
+
+// ---- vaisseau_data.cpp fuel_shield_calcul -----------------------------------
+function fuelShield(s: Ship, t: Tunables): void {
+  s.refueling = false;
+  if (s.fireDelay) s.fuel -= t.fuelPerShot;
+  if (!(s.landed || s.rebound) && s.thrust !== 0 && s.fuel > 0) s.fuel -= t.fuelDownPerTick;
+  else if ((s.landed || s.rebound) && s.thrust === 0 && s.fuel < t.maxFuel) {
+    s.fuel += t.fuelUpPerTick; s.refueling = true;
+  }
+  s.fuel = Math.min(Math.max(s.fuel, 0), t.maxFuel);
+
+  if (s.shield && s.shieldForce > 0) s.shieldForce -= s.shieldDownPerTick;
+  else if (!s.shield && s.shieldForce < t.maxShield) s.shieldForce += t.shieldUpPerTick;
+  s.shieldForce = Math.min(Math.max(s.shieldForce, 0), t.maxShield);
+}
+
+// ---- collision.cpp ----------------------------------------------------------
+const maskBase = (m: ShipMasks, s: Ship) => Math.trunc(s.angle / m.angleStep) * SHIP_SIZE * SHIP_SIZE;
+
+/** Bullet/debris point vs ship mask: the pixel plus its up/right neighbours, as the original. */
+function pointHitsShip(m: ShipMasks, s: Ship, px: number, py: number): boolean {
+  const xt = px - s.x, yt = py - s.y;
+  if (xt < 0 || xt >= SHIP_SIZE || yt < 0 || yt >= SHIP_SIZE) return false;
+  const base = maskBase(m, s);
+  const at = (x: number, y: number) => m.data[base + y * SHIP_SIZE + x] === 1;
+  let b = at(xt, yt);
+  if (xt + 1 < SHIP_SIZE) {
+    if (yt - 1 >= 0) b = at(xt + 1, yt - 1) || at(xt, yt - 1) || b;
+    b = at(xt + 1, yt) || b;
+  } else if (yt - 1 >= 0) {
+    b = at(xt, yt - 1) || b;
+  }
+  return b;
+}
+
+/** Returns true if ship `v` is killed by a bullet; mirrors collision_tir_ship. */
+function hitByBullet(w: World, vi: number): boolean {
+  const v = w.ships[vi], m = w.masks[vi];
+  for (const a of w.ships) {
+    for (const b of a.bullets) {
+      if (b.free || !pointHitsShip(m, v, b.x, b.y)) continue;
+      b.free = true;
+      const protecting = v.shield && v.shieldForce > 0;
+      if (protecting && !v.landed) { v.impactX = b.dx; v.impactY = b.dy; } // B1: float, not truncated
+      return !protecting;
+    }
+  }
+  return false;
+}
+
+function hitByDebris(w: World, vi: number): boolean {
+  const v = w.ships[vi], m = w.masks[vi];
+  for (const a of w.ships) {
+    for (const d of a.debris) {
+      if (!d.active || !pointHitsShip(m, v, d.x, d.y)) continue;
+      d.active = false;
+      const protecting = v.shield && v.shieldForce > 0;
+      if (protecting && !v.landed) { v.impactX = d.vx; v.impactY = d.vy; }
+      return !protecting;
+    }
+  }
+  return false;
+}
+
+function shipsOverlap(w: World, ai: number, bi: number): boolean {
+  const a = w.ships[ai], b = w.ships[bi];
+  const x0 = Math.max(a.x, b.x), x1 = Math.min(a.x, b.x) + SHIP_SIZE;
+  const y0 = Math.max(a.y, b.y), y1 = Math.min(a.y, b.y) + SHIP_SIZE;
+  if (x0 >= x1 || y0 >= y1) return false;
+  const ma = w.masks[ai], mb = w.masks[bi];
+  const ba = maskBase(ma, a), bb = maskBase(mb, b);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (ma.data[ba + (y - a.y) * SHIP_SIZE + (x - a.x)] && mb.data[bb + (y - b.y) * SHIP_SIZE + (x - b.x)]) return true;
+    }
+  }
+  return false;
+}
+
+/** mega_collision_test: per ship debris -> shots -> terrain, then ship<->ship (both die). */
+function megaCollisionTest(w: World): void {
+  const ships = w.ships;
+  for (let i = 0; i < ships.length; i++) {
+    const s = ships[i];
+    if (!s.explode && hitByDebris(w, i)) explodeShip(s);
+    // (DCA and back-shot hits are out of v1 / not yet implemented)
+    if (!s.explode && hitByBullet(w, i)) explodeShip(s);
+    else if (!s.explode && !s.landed && terrainCollision(s, w, i)) explodeShip(s);
+  }
+  for (let i = 0; i < ships.length; i++) {
+    for (let j = ships.length - 1; j > i; j--) {
+      if (!ships[i].explode && !ships[j].explode && shipsOverlap(w, i, j)) {
+        explodeShip(ships[i]); explodeShip(ships[j]);
+      }
+    }
+  }
+}
+
+function terrainCollision(s: Ship, w: World, idx: number): boolean {
+  const t = w.tunables, lvl = w.level;
+  // Grace near platforms (Q2: keep). B6 (ruled: fix): the "upright" window is now in degrees
+  // and matches the landing window, instead of the Amiga 0-255 test applied to degrees.
+  const upright = s.angle <= t.landAngleWindow || s.angle >= 360 - t.landAngleWindow;
+  for (const p of lvl.platforms) {
+    const xmin = p.xmin - 9, xmax = p.xmax - 23, yflat = p.yflat - 29;
+    if (xmin > s.x || s.x > xmax) continue;
+    if (upright && s.y >= yflat && s.y <= yflat + 3) return false;
+    if (upright && s.shield && s.y >= yflat - 1 && s.y <= yflat + 3) return false;
+    if (s.thrust && s.y >= yflat - 1 && s.y <= yflat + 1) return false;
+  }
+
+  const m = w.masks[idx];
+  const base = maskBase(m, s);
+  const size = 31; // the original tests 31x31, not 32x32 (Q4: keep)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xp = s.x + x, yp = s.y + y;
+      if (xp >= 0 && xp < lvl.width && yp >= 0 && yp < lvl.height &&
+          isSolid(lvl, xp, yp) && m.data[base + y * SHIP_SIZE + x]) {
+        if (t.wallCollision) return true;
+        s.ax = 0; s.ay = 0; s.vx = -s.vx / 2; s.vy = -s.vy / 2; // bounce_vaisseau
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+// ---- player_view.cpp init_tir / plot_tir ------------------------------------
+function initShot(s: Ship, t: Tunables): void {
+  if (!(s.fire && s.fireDelay)) return;
+  const b = s.bullets.find((q) => q.free);
+  if (!b) return;
+  const cx = s.x + 15, cy = s.y + 16;
+  const sn = sinDeg(s.angle), cs = cosDeg(s.angle);
+  b.x = cx + Math.trunc(t.muzzleDistance * sn);
+  b.y = cy + Math.trunc(t.muzzleDistance * -cs);
+  b.px = b.x; b.py = b.y;
+  b.dx = t.bulletSpeed * sn + s.vx / t.bulletInheritDiv;
+  b.dy = t.bulletSpeed * -cs + s.vy / t.bulletInheritDiv;
+  b.free = false;
+}
+
+function pointHitsWall(l: LevelData, x: number, y: number): boolean {
+  if (x < 0 || x + 1 >= l.width || y - 1 < 0 || y >= l.height) return true;
+  for (let j = y - 1; j <= y; j++) if (isSolid(l, x, j) || isSolid(l, x + 1, j)) return true;
+  return false;
+}
+
+/** B4/B5 (ruled): wrapping only on maps flagged wrapx, applied identically to ships, bullets, debris. */
+function wrapPoint(o: { x: number; px: number }, l: LevelData): void {
+  if (!l.edge.wrapx) return;
+  if (o.x < l.edge.leftx) { o.x = l.edge.rightx; o.px = l.edge.rightx; }
+  else if (o.x > l.edge.rightx) { o.x = l.edge.leftx; o.px = l.edge.leftx; }
+}
+const wrapShip = (s: Ship, l: LevelData) => wrapPoint(s, l);
+
+function plotShots(s: Ship, w: World): void {
+  for (const b of s.bullets) {
+    if (b.free) continue;
+    if (pointHitsWall(w.level, b.x, b.y)) { b.free = true; continue; }
+    b.px += b.dx; b.py += b.dy;
+    b.x = Math.trunc(b.px); b.y = Math.trunc(b.py);
+    wrapPoint(b, w.level);
+  }
+}
+
+// ---- player_view.cpp draw_explosion (state part only) -----------------------
+function explosionStep(s: Ship, w: World): void {
+  if (!s.explode || s.out) return;
+  const t = w.tunables;
+  if (s.explodeTick < t.respawnTicks) { s.explodeTick++; return; }
+  const idx = w.ships.indexOf(s);
+  s.lives -= 1; // life is lost when the explosion finishes (as the original)
+  if (s.lives < 0) { s.out = true; return; }
+  const { lives, bullets, debris } = s;
+  spawnShip(s, w.level.platforms[w.spawns[idx]], t);
+  s.lives = lives; s.bullets = bullets; s.debris = debris;
+}
+
+// ---- player_view.cpp init_debris / plot_debris ------------------------------
+function debrisStep(s: Ship, w: World): void {
+  const t = w.tunables;
+  if (!s.explode) { for (const d of s.debris) d.active = false; return; }
+  if (s.explodeTick === 1) {
+    let angle = 22;
+    for (const d of s.debris) {
+      d.angle = angle;
+      d.x = s.x + 15 + Math.trunc(20 * sinDeg(angle));
+      d.y = s.y + 16 + Math.trunc(20 * -cosDeg(angle));
+      d.px = d.x; d.py = d.y;
+      d.ax = d.ay = d.vx = d.vy = 0;
+      d.impulsion = t.debrisImpulse;
+      d.active = true;
+      angle += 45;
+    }
+  }
+  if (s.explodeTick <= 1 || s.out) return;
+  for (const d of s.debris) {
+    if (d.active && pointHitsWall(w.level, d.x, d.y)) d.active = false;
+  }
+  for (const d of s.debris) {
+    if (!d.active) continue;
+    d.ax = d.impulsion * sinDeg(d.angle);
+    d.ay = t.gravity + d.impulsion * -cosDeg(d.angle);
+    d.vx += t.accelCoeffX * d.ax;
+    d.vy += t.accelCoeffY * d.ay;
+    d.vx *= t.xFriction;
+    d.vy *= t.yFriction;
+    d.vx += s.vx / t.debrisInheritDivX;
+    d.vy += s.vy / t.debrisInheritDivY;
+    d.px += t.velCoeffX * d.vx;
+    d.py += t.velCoeffY * d.vy;
+    d.x = Math.trunc(d.px); d.y = Math.trunc(d.py);
+    d.impulsion = 0;
+    wrapPoint(d, w.level);
+  }
+  s.vx = 0; s.vy = 0; // as the original: the dead ship's velocity is handed to the debris once
+}

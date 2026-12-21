@@ -1,0 +1,81 @@
+// Every feel-relevant number lives here, in one object, so the client can expose
+// them in a live debug panel and reset to the original values.
+// Units: "per tick" where a tick = 1/40 s (the original's 0.025 s time base).
+export interface Tunables {
+  // world physics (physics_constants in battle_sequence.cpp)
+  gravity: number;
+  xFriction: number;
+  yFriction: number;
+  accelCoeffX: number;
+  accelCoeffY: number;
+  velCoeffX: number;
+  velCoeffY: number;
+  impactCoeff: number;
+  // ship
+  thrustMax: number;
+  angleStep: number; // degrees per tick while rotating; also the collision-mask frame step
+  maxFuel: number;
+  fuelDownPerTick: number;
+  fuelUpPerTick: number;
+  fuelPerShot: number;
+  maxShield: number;
+  shieldDownPerTick: number;
+  shieldUpPerTick: number;
+  // landing / bounce (test_landed)
+  landAngleWindow: number; // degrees either side of upright (original: 20)
+  landBounceDivY: number;
+  landBounceDivX: number;
+  landedSpeedLimit: number;
+  // shooting
+  maxBullets: number;
+  bulletSpeed: number;
+  bulletInheritDiv: number; // ship velocity / this is added to the bullet
+  muzzleDistance: number;
+  // death / respawn
+  explosionTicks: number;
+  respawnTicks: number;
+  // debris (init_debris / plot_debris)
+  debrisImpulse: number;
+  debrisInheritDivX: number;
+  debrisInheritDivY: number;
+  // rules
+  startLives: number;
+  wallCollision: boolean; // false = bounce off walls instead of dying
+}
+
+export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
+  gravity: 0.07,
+  xFriction: 0.984,
+  yFriction: 0.99,
+  accelCoeffX: 0.6,
+  accelCoeffY: 0.6,
+  velCoeffX: 0.6,
+  velCoeffY: 0.6,
+  impactCoeff: 0.2,
+  thrustMax: 0.32,
+  angleStep: 8,
+  maxFuel: 1284,
+  fuelDownPerTick: 1,
+  fuelUpPerTick: 8,
+  fuelPerShot: 3,
+  maxShield: 214,
+  shieldDownPerTick: 2,
+  shieldUpPerTick: 2,
+  landAngleWindow: 20,
+  landBounceDivY: 1.2,
+  landBounceDivX: 1.1,
+  landedSpeedLimit: 1.0,
+  maxBullets: 50,
+  bulletSpeed: 5.1,
+  bulletInheritDiv: 3.5,
+  muzzleDistance: 18,
+  explosionTicks: 48,
+  respawnTicks: 200,
+  debrisImpulse: 7.5,
+  debrisInheritDivX: 2.5,
+  debrisInheritDivY: 8.5,
+  startLives: 10,
+  wallCollision: true,
+});
+
+export const createTunables = (): Tunables => ({ ...ORIGINAL_TUNABLES });
