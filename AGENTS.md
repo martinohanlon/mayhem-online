@@ -1,0 +1,64 @@
+# AGENTS.md — guide for AI agents working on Mayhem Online
+
+Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player gravity-flight shooter (the legacy C++/Allegro 5 code is in the sibling repo `../mayhem`). Goal: browser first, then mobile and online play. Read [DESIGN.md](DESIGN.md) for architecture and decisions and [README.md](README.md) for status and controls. Update the README progress log as work lands.
+
+## How we work
+
+- **Human in the loop.** Martin play-tests every iteration, especially **feel**. Make a change, say how to try it, and wait for feedback. Do not start big new features unprompted.
+- **Feel first, but obvious bugs get fixed.** Behaviour tunables live in `packages/core/src/tunables.ts`, not as magic numbers. `ORIGINAL_TUNABLES` is frozen; `createTunables()` copies it.
+- **You can't see the canvas.** Verify with tests, typecheck and build, and say plainly when something is unverified visually.
+- **Rulings are recorded** in DESIGN.md §10 and Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
+- **Out of scope for v1:** DCA turrets, commercial release. Non-commercial and OSS only.
+- Commit only when asked. Commit messages end with the Co-Authored-By line given by the harness. `mayhem.code-workspace` is the user's file, so leave it alone.
+
+## Commands (pnpm workspace)
+
+```
+pnpm install
+pnpm dev            # Vite client at http://localhost:5173
+pnpm test           # Vitest, core package
+pnpm typecheck      # tsc for core and client
+pnpm build
+pnpm convert-assets # regenerate packages/client/public/assets from ../mayhem (needs Python + Pillow)
+```
+
+Run test, typecheck and build before reporting a change as done. Stop only dev servers you started.
+
+## Layout
+
+- `packages/core` (`@mayhem/core`) — the pure simulation. **No DOM, clock, IO or `Math.random`.**
+  - `sim.ts` — `createWorld`, `step(world, inputs)`; the world is plain data.
+  - `bot.ts` — deterministic bots (`hunter` with BFS pathfinding, `turret`).
+  - `level.ts`, `mask.ts`, `tables.ts`, `input.ts`, `tunables.ts`.
+  - `test/` — Vitest; `helpers.ts` loads real assets from the client's public folder.
+- `packages/client` (`@mayhem/client`) — Vite + Canvas2D shell: input, split-screen rendering, debug panel (`panel.ts`), render interpolation.
+- `tools/convert_assets.py` — converts the legacy assets into `packages/client/public/assets/` (committed).
+
+## Rules for the core sim
+
+- **Fixed 40 Hz step.** One tick is the original's 0.025 s; every `dt/0.025` in the C++ is 1. Never couple the simulation to frame rate; interpolate in the renderer.
+- **Deterministic.** Same inputs give the same world. Bots included (no randomness). Keep the determinism tests passing.
+- Trig comes from the 360-entry tables (`sinDeg`/`cosDeg`), not `Math.sin`, in anything that affects sim state. Bots may use `Math` for decisions only.
+- Collision is pixel-perfect: a level pixel is solid if non-black. Ship masks are 46 rotation frames of 32×32. Order per ship is debris → bullets → terrain, then ship↔ship kills both.
+- Wrapping applies only on maps flagged `wrapx`, and consistently to ships, bullets and debris. Level 1 does not wrap.
+- Keep core free of client concerns so it can run on a server later (server-authoritative netcode with client prediction is the plan).
+
+## Testing gotchas
+
+- Level 1's walls are dense. For open-space tests use coordinates inside the clear box at about (530,660), e.g. ships at (560,725), (576,725), (540,700), (620,700). Random positions are often inside rock and explode immediately.
+- The spawn pair `[0,1]` is far apart (over 700 px), which is good for pathfinding tests.
+- After changing physics or collisions, add or update a test in `sim.test.ts` or `combat.test.ts`.
+
+## Client conventions
+
+- One view per ship (bots included): 2 ships side by side, 3–4 in a 2×2 grid, with a shared minimap in the centre. Players always see every ship.
+- Keysets: P1 `Z X C V G`; P2 arrows + Space; P3 `B N , M L`; P4 `Y U O I 0`. Other keys: `1`–`4` cycle controllers, `+`/`-` players, `R` restart, `P` pause, `T` slow-mo, `\` single-step, `Tab` panel. Don't reuse a key that clashes with a keyset.
+- Mobile is portrait and single player; local multiplayer is web only. Viewport size is a tunable to discover during development.
+
+## Status and next steps
+
+Done: spike 1 (physics, landing, fuel, shield), debris, bullets, ship↔ship collisions, hunter/turret bots, split-screen, debug panel with tunables.
+
+Not yet: powerups (5 types, including the B9 and B10 fixes), level 1 warp zone, levels 2–6 (5–6 wrap; 6 has a separate collision bitmap), gamepad, audio, touch controls, menus, networking, original-vs-fixed toggles and golden-trace tests (DESIGN §7/§12).
+
+Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record the answer in DESIGN.md §10.
