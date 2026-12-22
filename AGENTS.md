@@ -16,7 +16,8 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 ```
 pnpm install
 pnpm dev            # Vite client at http://localhost:5173
-pnpm test           # Vitest, core + shared
+pnpm dev:server         # match server on ws://localhost:8787; then open /?online in two windows (&lag=100&loss=5 simulates a bad link)
+pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core and client
 pnpm build
@@ -34,7 +35,8 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
   - `snapshot.ts` — `encodeWorld` / `decodeWorld` / `hashWorld`. **Any new `Ship` or `World` state field must be added to `SHIP_NUMBERS` / `SHIP_FLAGS` / the encoder** (a guard test fails otherwise).
   - `replay.ts` — `Recorder` and `replayLog` (input log + checkpoint hashes).
   - `test/` — Vitest; `helpers.ts` loads real assets from the client's public folder.
-- `packages/shared` (`@mayhem/shared`) — wire protocol (draft): control messages, input packets, snapshot frames. No sockets.
+- `packages/shared` (`@mayhem/shared`) — wire protocol, `Connection` transport interface, `Predictor` and `ClientSession` (client netcode). No sockets, DOM or real clock.
+- `packages/server` (`@mayhem/server`) — `Lobby` (routing) and `Room` (match logic, no timers/sockets; tested on a virtual clock), and `main.ts` (http + ws host). `Dockerfile` at the repo root.
 - `packages/client` (`@mayhem/client`) — Vite + Canvas2D shell: input, split-screen rendering, debug panel (`panel.ts`), render interpolation.
 - `tools/convert_assets.py` — converts the legacy assets into `packages/client/public/assets/` (committed).
 
@@ -67,6 +69,6 @@ Bot rule (Martin): bots must only produce inputs a human could, e.g. no pressing
 
 Bot skills live in `SKILLS` in `bot.ts` (easy/normal/hard, tuned by feel in the dev panel); every skill must keep the human-rate rule.
 
-M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (unrun). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. Not yet: gamepad, networking, touch controls. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
+M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (unrun). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. M3 done pending the gate play-test: online play with rooms, the always-on arena, bot fill modes and a container image (ARCHITECTURE §7, ADRs 0011-0013). Not yet: gamepad, touch controls, reconnect. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
 
 Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record hard-to-reverse decisions as a new ADR in docs/adr (see docs/adr/README.md); ADRs are immutable, supersede instead of editing.

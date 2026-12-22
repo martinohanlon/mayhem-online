@@ -4,7 +4,7 @@ It refines the phases in [DESIGN.md §8](DESIGN.md) into milestones that can eac
 
 ## Where we are
 
-Done: physics, landing, fuel and shield; bullets; debris; ship↔ship collisions; hunter and turret bots; 2–4 view split-screen; debug panel with tunables; level 1 only; 20 core tests.
+Done: milestones 1 and 2, and milestone 3 (online play with rooms, the arena, bot fill and a container image) apart from Martin's gate play-test. Next: milestone 4 (mobile).
 
 ## Milestone 1 — Complete the local game (web, 1 device)
 
@@ -39,15 +39,20 @@ Gate: a recorded match replays identically everywhere; CI runs it. (Met locally;
 
 Goal: two to four people in different places play one match. Anonymous quick play only, per the decisions.
 
-| # | Item | Size |
-|---|------|------|
-| 3.1 | Node server package, tick loop at 40 Hz, one room | M |
-| 3.2 | Transport abstraction + WebSocket implementation | S |
-| 3.3 | Protocol: input bitfield with sequence numbers and redundancy; 20 Hz snapshots | M |
-| 3.4 | Client prediction of the own ship + reconciliation; remote ships interpolated about 100 ms behind | L |
-| 3.5 | Rooms: create/join by code or link; quick-match; bots fill empty slots | M |
-| 3.6 | Network debug overlay: ping, jitter, correction size; lag/loss simulator | S |
-| 3.7 | Container image for the small local host (decision: start local) | S |
+Built and tested end to end (virtual-clock tests, real WebSockets with headless browsers, and the container). Martin play-tested two clients with simulated lag and found it ok; the gate play-test with rooms and bots is still his.
+
+| # | Item | Size | Status |
+|---|------|------|--------|
+| 3.1 | Node server package, tick loop at 40 Hz, one room | M | done (`pnpm dev:server`) |
+| 3.2 | Transport abstraction + WebSocket implementation | S | done (`Connection`; `ws` on the server, browser WebSocket in the client) |
+| 3.3 | Protocol: input bitfield with sequence numbers and redundancy; 20 Hz snapshots | M | done (tick-addressed inputs repeating the last 6; protocol v2) |
+| 3.4 | Client prediction of the own ship + reconciliation; remote ships interpolated about 100 ms behind | L | done with a change: the whole world is predicted and re-simulated per snapshot ([ADR 0011](adr/0011-server-authoritative-netcode.md)); remote ships are not interpolated (play-test with lag: ok) |
+| 3.5 | Rooms: create/join by code or link; quick-match; bots fill empty slots | M | done ([ADR 0012](adr/0012-rooms-quick-match-and-bot-fill.md)): quick-match, private rooms by code or link, bots fill after 10 s or on host `go`, mid-match join/leave |
+| 3.6 | Network debug overlay: ping, jitter, correction size; lag/loss simulator | S | done (bottom line in `?online`; `?lag= &jitter= &loss=`) |
+| 3.7 | Container image for the small local host (decision: start local) | S | done (`Dockerfile`; one container serves client and sockets on one port; built and run here, CI job added but not run) |
+| 3.8 | Play-test follow-ups: menu way in and out (Play online, online menu on Esc), empty-seat modes (auto / host / humans only), the always-on arena ([ADR 0013](adr/0013-online-menu-arena-and-fill-modes.md)); bots no longer crash by tilting over their own pad on take-off | M | done |
+
+How to try it: `pnpm dev:server`, `pnpm dev`, then open `http://localhost:5173/?online` in two browser windows (a lone window gets a bot after 10 s; `&lag=100&loss=5` simulates a bad link on that window). Or `docker build -t mayhem-online .` and `docker run -p 8787:8787 mayhem-online`, then `http://localhost:8787/?online`.
 
 Gate: Martin plays across a real network with simulated 100 ms and 5% loss; own-ship feel stays close to local. Bullet hit fairness is judged here. Add lag compensation only if it is poor.
 
@@ -70,6 +75,7 @@ Gate: Martin plays a full bot match on a phone.
 - 5.3 Reconnect/rejoin; spectators (the snapshot stream already serves them). (M)
 - 5.4 Day-2 features, only if wanted: matchmaking, leaderboards, chat/emotes. (L)
 - 5.5 Hosting decision and deployment; store submission if we go that way. (M)
+- 5.7 Proximity sound: other ships' engines, shots and explosions get quieter with distance and are not heard when far away (from the play-test; needs per-source volume in `audio.ts`). (S–M)
 - 5.6 Licence and credits pass: OSS licence for the repo, asset provenance, the original's shareware status noted. (S)
 
 ## Cross-cutting, from now on

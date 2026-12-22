@@ -3,6 +3,8 @@ import {
   createTunables, createWorld, decodeBaseMask, parseLevel, step, SKILL_NAMES, SkillName,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
+import { ClientSession, FillMode, JoinRequest, linkRng, troubledConnection } from "@mayhem/shared";
+import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
 import { Controller, Setup, buildPanel } from "./panel";
 
@@ -89,7 +91,8 @@ async function main() {
   const ctx = canvas.getContext("2d")!;
 
   /** One view per ship, bots included: the screen always shows every player (as the original). */
-  const viewShips = (): number[] => world.ships.map((_, i) => i);
+  let session: ClientSession | null = null; // set in online mode (?online): the match is played on a server
+  const viewShips = (): number[] => (session ? [Math.max(0, session.slot)] : world.ships.map((_, i) => i));
 
   interface Layout { W: number; H: number; views: Rect[]; mini: Rect }
   const layoutFor = (n: number): Layout => {
@@ -145,8 +148,11 @@ async function main() {
     const gameKey = e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter";
     sfx.unlock(); // browsers allow audio only after a user gesture
     if (menu.visible) { menu.key(e.code); e.preventDefault(); return; }
+    // online: the server runs the match, so the local match controls are off
+    if (session && (e.code === "Enter" || e.code === "NumpadEnter") && session.state === "waiting") { session.startNow(); e.preventDefault(); return; }
+    if (session && (["KeyR", "KeyP", "KeyT", "Backslash", "BracketRight", "BracketLeft", "Equal", "NumpadAdd", "Minus", "NumpadSubtract"].includes(e.code) || /^Digit[1-4]$/.test(e.code))) return;
     if (e.code === "Escape") { openMenu(); e.preventDefault(); return; }
-    if (world.over && world.overTick > 40 && (e.code === "Enter" || e.code === "NumpadEnter")) { restart(); e.preventDefault(); return; }
+    if (!session && world.over && world.overTick > 40 && (e.code === "Enter" || e.code === "NumpadEnter")) { restart(); e.preventDefault(); return; }
     if (e.repeat) { if (gameKey) e.preventDefault(); return; }
     if (e.code === "Tab") { document.getElementById("panel")!.classList.toggle("hidden"); e.preventDefault(); return; }
     if (e.code === "KeyR") restart();
@@ -179,6 +185,14 @@ async function main() {
     }
     return bits;
   };
+  const anyKeysInput = () => {
+    let bits = 0;
+    for (const k of KEYS) {
+      bits |= (any(k.left) ? Input.LEFT : 0) | (any(k.right) ? Input.RIGHT : 0) | (any(k.thrust) ? Input.THRUST : 0) |
+        (any(k.shield) ? Input.SHIELD : 0) | (any(k.fire) ? Input.FIRE : 0);
+    }
+    return bits;
+  };
   const sampleInputs = (): number[] =>
     world.ships.map((_, i) => (setup.controllers[i] === "human" ? humanInput(i) : botInput(world, i, bots[i]!)));
 
@@ -192,7 +206,10 @@ async function main() {
   let dirty = false; // menu choices differ from the running match
   let started = false; // a match exists to resume
   const touch = () => { dirty = true; };
-  const openMenu = () => { state.paused = true; sfx.setPaused(true); menu.show("main"); };
+  const openMenu = () => {
+    if (session) { menu.show("onlinemenu"); return; } // an online match does not pause for anyone
+    state.paused = true; sfx.setPaused(true); menu.show("main");
+  };
   const startMatch = () => {
     for (let i = 0; i < wins.length; i++) wins[i] = 0;
     dirty = false; started = true; menu.hide(); state.paused = false; sfx.setPaused(false); restart();
@@ -214,6 +231,32 @@ async function main() {
       set: (i) => { tunables.startLives = i; touch(); } },
     { kind: "choice", label: "Wall collision", options: () => ["no - bounce off", "yes - crash"], get: () => (tunables.wallCollision ? 1 : 0),
       set: (i) => { tunables.wallCollision = i === 1; touch(); } },
+    { kind: "screen", label: "Play online", screen: "online" },
+    { kind: "screen", label: "Settings", screen: "settings" },
+    { kind: "screen", label: "Controls", screen: "controls" },
+  ] });
+  // online: join the always-on arena, quick-match, host a private room, or join one by its code
+  const FILLS: Array<{ id: FillMode; label: string }> = [
+    { id: "auto", label: "bots join after a countdown" }, { id: "host", label: "host starts it (bots fill in)" }, { id: "none", label: "never: humans only" },
+  ];
+  const onlineSetup = { ships: 2, level: 0, fill: 0 };
+  menu.addScreen({ id: "online", title: "PLAY ONLINE", entries: [
+    { kind: "action", label: "Join the arena (always on)", run: () => goOnline({ mode: "arena" }) },
+    { kind: "action", label: "Quick match", run: () => goOnline({ mode: "quick", ships: onlineSetup.ships, level: onlineSetup.level + 1, fill: FILLS[onlineSetup.fill].id }) },
+    { kind: "action", label: "Host a private room", run: () => goOnline({ mode: "create", ships: onlineSetup.ships, level: onlineSetup.level + 1, fill: FILLS[onlineSetup.fill].id }) },
+    { kind: "action", label: "Join a room by code ...", run: () => {
+      const code = (prompt("Room code (4 letters):") ?? "").trim();
+      if (code) goOnline({ mode: "join", room: code });
+    } },
+    { kind: "choice", label: "Players", options: () => ["2", "3", "4"], get: () => onlineSetup.ships - 2, set: (i) => { onlineSetup.ships = i + 2; } },
+    { kind: "choice", label: "Level", options: () => levelNames, get: () => onlineSetup.level, set: (i) => { onlineSetup.level = i; } },
+    { kind: "choice", label: "Empty seats", options: () => FILLS.map((f) => f.label), get: () => onlineSetup.fill, set: (i) => { onlineSetup.fill = i; } },
+    { kind: "text", label: "Players, level and empty seats apply to quick match and host." },
+  ] });
+  menu.addScreen({ id: "onlinemenu", title: "ONLINE GAME", entries: [
+    { kind: "action", label: "Resume", run: () => menu.hide() },
+    { kind: "text", label: () => (session?.room ? `Room ${session.room}` : "") },
+    { kind: "action", label: "Leave online game", run: () => leaveOnline() },
     { kind: "screen", label: "Settings", screen: "settings" },
     { kind: "screen", label: "Controls", screen: "controls" },
   ] });
@@ -231,14 +274,67 @@ async function main() {
     { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel" },
   ] });
   // a match started from a URL (?level= or ?players=) skips the menu: handy for testing
-  if (q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
+  if (q.has("online") || q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
   // --- fixed-timestep loop with render interpolation ---
   const snap = () => world.ships.map((s) => ({ px: s.px, py: s.py }));
   let prev = snap();
   resize();
   let acc = 0, last = performance.now(), ticksThisSec = 0, tps = 0, tpsT = last;
 
+  // --- online play (?online[=host:port] [&lag=ms round trip] [&jitter=ms] [&loss=percent], applied by a local simulator) ---
+  const lag = Number(q.get("lag")) || 0, jitter = Number(q.get("jitter")) || 0, loss = Number(q.get("loss")) || 0;
+  let netUrl = "";
+  const goOnline = (join: JoinRequest, host = "") => {
+    session?.close();
+    // dev server (Vite) and game server are different ports; a built client is served by the game server itself
+    const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    netUrl = host.startsWith("ws") ? host : `${scheme}://${host || (dev ? location.hostname + ":8787" : location.host)}`;
+    let conn = connectWebSocket(netUrl);
+    if (lag || jitter || loss) {
+      const half = () => ({ delayMs: lag / 2, jitterMs: jitter, loss: loss / 100 });
+      conn = troubledConnection(conn, half, half, (fn, ms) => { setTimeout(fn, ms); }, linkRng(Date.now()));
+    }
+    session = new ClientSession({
+      conn, clock: () => performance.now(), sampleInput: anyKeysInput, join,
+      prepare: async (level) => { lv = await loadLevel(level - 1); levelIdx = level - 1; setup.level = levelIdx; resize(); },
+      makeWorld: (c) => createWorld(lv.data, makeMasks(), { ...c.tunables }, c.ships, c.spawns, c.seed),
+    });
+    (window as unknown as { __session?: ClientSession }).__session = session; // for tests and the console
+    started = true; dirty = false; menu.hide(); state.paused = false; sfx.setPaused(false); counted = false;
+    for (let i = 0; i < wins.length; i++) wins[i] = 0;
+    resize();
+  };
+  const leaveOnline = () => {
+    if (!session) return;
+    session.close(); session = null; sfx.stopAll();
+    (window as unknown as { __session?: ClientSession }).__session = undefined;
+    started = false; restart(); resize(); openMenu();
+  };
+  if (q.has("online")) { // ?online[=host:port] [&arena | &room=CODE | &create] [&ships= &level= &fill=auto|host|none]
+    const num = (k: string) => (q.has(k) ? Number(q.get(k)) || undefined : undefined);
+    const fillQ = q.get("fill");
+    const fill = fillQ === "auto" || fillQ === "host" || fillQ === "none" ? fillQ : undefined;
+    goOnline(q.has("room") ? { mode: "join", room: q.get("room") ?? "" }
+      : q.has("arena") ? { mode: "arena" }
+      : { mode: q.has("create") ? "create" : "quick", ships: num("ships"), level: num("level"), fill }, q.get("online") ?? "");
+  }
+  const onlineFrame = (now: number) => {
+    const s = session!;
+    const before = snap();
+    const n = s.update();
+    if (s.world && s.world !== world) { world = s.world; counted = false; sfx.stopAll(); prev = snap(); }
+    else if (n > 0) prev = before;
+    for (let i = 0; i < n; i++) sfx.onTick(world);
+    ticksThisSec += n;
+    if (world.over && !counted && s.state === "playing") { counted = true; if (world.winner >= 0) wins[world.winner]++; }
+    if (now - tpsT >= 1000) { tps = ticksThisSec; ticksThisSec = 0; tpsT = now; }
+    const target = s.targetTick(now);
+    render(Math.min(1, Math.max(0, target - Math.floor(target))));
+  };
+
   function frame(now: number) {
+    if (session) { onlineFrame(now); requestAnimationFrame(frame); return; }
     let dt = (now - last) / 1000; last = now;
     dt = Math.min(dt, 0.25);
     if (!state.paused) acc += dt * (state.slow ? 0.25 : 1);
@@ -350,25 +446,53 @@ async function main() {
     }
   }
 
+  function drawStatus() {
+    const s = session!;
+    const lines: string[] = [];
+    if (s.error) lines.push(`Could not play: ${s.error}`, "Reload the page to try again.");
+    else if (s.state === "connecting") lines.push(`Connecting to ${netUrl} ...`);
+    else if (s.state === "preparing") lines.push("Loading level ...");
+    else if (s.state === "syncing") lines.push("Measuring connection ...");
+    else if (s.state === "waiting") {
+      const w = s.waiting;
+      lines.push(s.room === "ARENA" ? "The arena" : `Room ${s.room}`, `${w.have} of ${w.ships} players here`);
+      if (w.fill === "auto" && w.fillAt !== null) lines.push(`Bots join in ${Math.max(0, Math.ceil((w.fillAt - performance.now()) / 1000))} s`);
+      else if (w.fill === "auto") lines.push("Bots join a few seconds after the first player is ready");
+      else if (w.fill === "none") lines.push("Waiting for every seat to be filled by a person (no bots)");
+      if (w.fill !== "none" && s.slot === w.host) lines.push("Enter: start now (bots fill the rest)");
+      const link = `${location.origin}${location.pathname}?online&room=${s.room}`;
+      lines.push("", "Invite others:", link, "", "Esc: menu");
+    } else lines.push("Disconnected. Reload to reconnect.");
+    ctx.fillStyle = "#8cf"; ctx.font = "10px monospace"; ctx.textAlign = "center";
+    lines.forEach((l, i) => ctx.fillText(l, layout.W / 2, layout.H / 2 - (lines.length * 7) + i * 14));
+    ctx.textAlign = "left";
+  }
+
   function render(alpha: number) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, layout.W, layout.H);
+    if (session && !(session.state === "playing" && session.world)) { drawStatus(); return; }
     const vs = viewShips();
     vs.forEach((shipIdx, k) => drawView(layout.views[k], shipIdx, alpha));
     drawMinimap(layout.mini, alpha);
 
     ctx.fillStyle = "#ccc"; ctx.font = "8px monospace";
-    const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
-    ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
+    if (session) {
+      const p = session.predictor!;
+      ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t  snaps ${session.snapshots}${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
+    } else {
+      const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
+      ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
+    }
     if (world.over) {
       ctx.fillStyle = "#000b"; ctx.fillRect(layout.W / 2 - 100, 8, 200, 56 + world.ships.length * 10);
       ctx.fillStyle = "#f44"; ctx.font = "12px monospace"; ctx.textAlign = "center";
       const msg = world.winner < 0 ? "Game over. Draw!" : `Game over. Player ${world.winner + 1} wins!`;
       ctx.fillText(msg, layout.W / 2, 24);
       ctx.font = "8px monospace"; ctx.fillStyle = "#ccc";
-      ctx.fillText("Enter / R: rematch    Esc: menu", layout.W / 2, 38);
+      ctx.fillText(session ? "Next match starts shortly" : "Enter / R: rematch    Esc: menu", layout.W / 2, 38);
       world.ships.forEach((s, i) => {
         ctx.fillStyle = SHIP_COLORS[i];
-        ctx.fillText(`P${i + 1}  lives left ${Math.max(0, s.lives)}   wins ${wins[i]}`, layout.W / 2, 52 + i * 10);
+        ctx.fillText(`P${i + 1}${session?.bots[i] ? " (bot)" : ""}  lives left ${Math.max(0, s.lives)}   wins ${wins[i]}`, layout.W / 2, 52 + i * 10);
       });
       ctx.textAlign = "left";
     }

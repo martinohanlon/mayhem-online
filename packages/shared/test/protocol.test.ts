@@ -5,7 +5,7 @@ import { loadWorld } from "../../core/test/helpers";
 
 describe("protocol", () => {
   it("control messages round trip as JSON, including a match config", () => {
-    const m: ControlMessage = { type: "welcome", protocol: PROTOCOL_VERSION, slot: 2, config: { level: 3, ships: 4, spawns: [0, 1, 2, 3], seed: 9, tunables: createTunables() } };
+    const m: ControlMessage = { type: "start", tick: 0, bots: [false, true, true, true], config: { level: 3, ships: 4, spawns: [0, 1, 2, 3], seed: 9, tunables: createTunables() } };
     expect(decodeControl(encodeControl(m))).toEqual(m);
     expect(() => decodeControl("{}")).toThrow();
   });
@@ -28,12 +28,13 @@ describe("protocol", () => {
   it("a snapshot frame carries a world that decodes to the identical state, through a byte copy", () => {
     const w = loadWorld(3, undefined, 2);
     for (let i = 0; i < 600; i++) step(w, [4 | (i % 3), 8, i & 31]);
-    const frame = { tick: w.tick, ackTicks: [590, 588, 591], world: encodeWorld(w) };
+    const frame = { tick: w.tick, ackTicks: [590, 588, 591], inputs: [4, 8, 31], world: encodeWorld(w) };
     const bytes = encodeSnapshotFrame(frame);
     expect(packetType(bytes)).toBe(2);
     const got = decodeSnapshotFrame(new Uint8Array(bytes)); // a fresh copy, as a socket would deliver
     expect(got.tick).toBe(600);
     expect(got.ackTicks).toEqual([590, 588, 591]);
+    expect(got.inputs).toEqual([4, 8, 31]);
     const other = loadWorld(3, undefined, 2);
     decodeWorld(other, got.world);
     expect(hashWorld(other)).toBe(hashWorld(w));
@@ -42,7 +43,7 @@ describe("protocol", () => {
 
   it("snapshot doubles are 8-byte aligned inside the frame", () => {
     for (const n of [1, 2, 3, 4]) {
-      const b = encodeSnapshotFrame({ tick: 1, ackTicks: new Array(n).fill(0), world: Float64Array.of(1.5) });
+      const b = encodeSnapshotFrame({ tick: 1, ackTicks: new Array(n).fill(0), inputs: new Array(n).fill(0), world: Float64Array.of(1.5) });
       expect((b.length - 8) % 8).toBe(0);
       expect(decodeSnapshotFrame(b).world[0]).toBe(1.5);
     }

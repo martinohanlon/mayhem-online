@@ -168,4 +168,19 @@ describe("bot difficulty", () => {
       expect(run()).toEqual(run());
     }
   });
+
+  it("a bot taking off with an enemy near does not turn over its own pad and crash (it stays upright until clear)", () => {
+    let early = 0;
+    for (const skill of SKILL_NAMES) for (const lvl of [1, 2, 3, 4, 5, 6]) for (const n of [2, 3, 4]) {
+      const w = loadWorld(n, undefined, lvl, 1);
+      const bots = w.ships.map(() => createBot("hunter", skill));
+      const dead = new Set<number>();
+      for (let i = 0; i < 60; i++) {
+        step(w, w.ships.map((_, k) => botInput(w, k, bots[k])));
+        w.ships.forEach((s, k) => { if (s.explode) dead.add(k); });
+      }
+      early += dead.size;
+    }
+    expect(early).toBeLessThanOrEqual(3); // was 30+: a bot that tilted over a 1 px high pad fell back and exploded (L6 ship 3 is a wall crash in flight)
+  });
 });

@@ -2,7 +2,7 @@
 
 How the system works **now**. Rationale and history are in [DESIGN.md](DESIGN.md); the order of work is in [BUILD_PLAN.md](BUILD_PLAN.md). Where a section describes something not built yet it says **Planned**. Keep this file current: update the relevant section in the same change that alters the structure (see "Keeping this current").
 
-Last verified against the code: end of milestone M2.
+Last verified against the code: M3 first cut (two clients over a network).
 
 ## 1. Overview
 
@@ -18,16 +18,16 @@ flowchart LR
   shared["@mayhem/shared (protocol)"] --> core
   client["@mayhem/client (browser)"] --> core
   client --> shared
-  server["server (planned, M3)"] -.-> core
-  server -.-> shared
+  server["@mayhem/server"] --> core
+  server --> shared
 ```
 
 | Package | Role | May depend on |
 |---|---|---|
 | `packages/core` (`@mayhem/core`) | Simulation, bots, snapshot, replay. No DOM, clock, IO or `Math.random`. | nothing |
-| `packages/shared` (`@mayhem/shared`) | Draft wire protocol: message shapes and byte layouts, no sockets. | core |
+| `packages/shared` (`@mayhem/shared`) | Wire protocol, transport interface, client prediction and session logic. No sockets, DOM or real clock. | core |
 | `packages/client` (`@mayhem/client`) | Vite + Canvas2D shell: input, rendering, audio, menu, dev panel. Holds the converted assets. | core, shared |
-| `packages/server` | **Planned (M3).** Authoritative room server. | core, shared |
+| `packages/server` | Authoritative room server (`ws`, Node). | core, shared |
 | `tools/convert_assets.py` | One-off converter from the legacy repo into `packages/client/public/assets` (committed). | — |
 
 Rule: dependencies only point down this table. Core must stay compilable with no DOM lib (its tsconfig enforces this).
@@ -118,15 +118,29 @@ A match is a pure function of its `MatchConfig` (level, ships, spawns, seed, tun
 - **Audio (`audio.ts`):** Web Audio effects derived from ship state each tick; loops ride through gaps shorter than `sound.loopHoldTicks` so flickering thrust does not stutter.
 - **Dev panel (`panel.ts`):** Tab toggles it; edits tunables and live bot skills.
 - **Input:** keyboard sets per player. Gamepad and touch are **Planned**.
+- **Online mode:** see §7.
 
-## 7. Network protocol and netcode (Planned, M3)
+## 7. Network play (M3)
 
-`@mayhem/shared` defines the draft wire format; there is no server or socket yet. It follows DESIGN §5.3 and needs Martin's sign-off at the start of M3.
+Decision records: [0011](adr/0011-server-authoritative-netcode.md) (netcode), [0012](adr/0012-rooms-quick-match-and-bot-fill.md) (rooms and bots), [0013](adr/0013-online-menu-arena-and-fill-modes.md) (menu, arena, empty-seat modes). Status: complete for the M3 gate pending Martin's play-test.
 
-- **Control** (JSON): hello, welcome (slot + `MatchConfig`), start, over, error, bye.
-- **Input packet** (binary, client → server, every tick): type, slot, ack tick, first tick, count, then that many input bytes. Inputs are addressed by tick and each packet repeats the last few, so a lost packet costs nothing.
-- **Snapshot frame** (binary, server → client, about 20 Hz): type, tick, each ship's last applied input tick, then the world snapshot as aligned little-endian doubles.
-- **Model:** server-authoritative at 40 Hz; clients predict their own ship by re-simulating from the latest snapshot with their unacknowledged inputs. Lag compensation only if bullet fairness proves poor in testing.
+**Server (`packages/server`)**
+- `Lobby` (`lobby.ts`) routes a new connection by its `hello` (arena, quick-match, create, join by code), makes and deletes rooms, owns the always-on arena room, and ticks them all.
+- `Room` (`room.ts`) is one match: seats, readiness, the world, and `tick()`. It has no timers or sockets. Per tick it takes each human's input for that tick (repeating the last known one if it is missing) or a bot's, steps, and every 2nd tick sends a snapshot to the humans playing. Start rules depend on the room's fill mode: `auto` starts when full, on host `go`, or when the fill timer runs out; `host` when full or on host `go`; `none` only when full. A joiner during a match takes over a bot's ship (the living one with most lives); a leaver is replaced by a bot; a finished match restarts after 5 s. A `persistent` room (the arena) starts at once with bots, never closes, and does not tick while no human is in it.
+- `main.ts` is the host: one http server that serves the built client (`STATIC`) and `/health`, plus the `ws` server on the same port, a drift-correcting 40 Hz timer, and a ping/pong keepalive. `assets.ts` builds worlds from the converted assets. Run with `pnpm dev:server` (env `PORT`, `FILL_SECONDS`, `MAX_ROOMS`, `ASSETS`, `STATIC`, `ARENA_LEVEL`).
+- `Dockerfile`: one image with the built client and the server; `docker run -p 8787:8787 mayhem-online`, then open `/?online`.
+
+**Shared (`packages/shared`)**
+- `protocol.ts` (version 4): JSON control messages (`hello` with join request and fill mode, `welcome` with room code, `wait`, `ready`, `go`, `start` with tick and bot flags, `ping`/`pong`, `error`, `bye`); binary input packets (type, slot, ack tick, first tick, count, inputs; the last 6 are repeated) and snapshot frames (tick, per-ship acked tick and last applied input, world doubles, 8-byte aligned).
+- `transport.ts`: the `Connection` interface, an in-memory pair, and `troubledConnection` (delay, jitter and loss of binary messages) for the lag simulator and tests.
+- `prediction.ts`: `Predictor` runs the predicted ticks, records own inputs, and on a snapshot restores the world and re-simulates the ticks since.
+- `session.ts`: `ClientSession` is the whole client side (handshake, clock sync, ready, ticking, sending inputs) with no DOM and an injected clock.
+
+**Flow:** hello → welcome (slot, level, room) → client loads the level and pings → ready → (wait) → start → play. The client's tick follows `serverTick + rtt/2 (snapshot age) + rtt/2 (input travel) + 3` using a smoothed offset; a mid-match joiner waits for its first snapshot before ticking.
+
+**Client:** the main menu's Play online screen (arena, quick match, host, join by code) is the normal way in; Esc during an online game opens the online menu (resume, leave). URLs also work: `?online` quick-matches (`&ships=2..4 &level=1..6 &fill=auto|host|none` to ask for others); `&arena` joins the arena; `&create` makes a private room; `&room=CODE` joins one. `?online=host:port` names a server (default: the page's host, or port 8787 under Vite). While waiting it shows the room code, seats, the bot countdown and an invite link; Enter starts now (host, unless the room is humans-only). In play the bottom line shows ping, jitter, ticks ahead of the last snapshot, the last correction in px and ticks replayed, and the snapshot count. `?lag=<ms round trip>&jitter=<ms>&loss=<percent>` adds a simulated bad link on this client. `window.__session` exposes the session for tests.
+
+**Known limits:** remote ships are predicted, not interpolated (judged fine in play-testing, ADR 0011); loss simulation drops binary messages while real WebSocket stalls instead; no reconnect; rooms live in one process's memory; bot difficulty is fixed at normal.
 
 ## 8. Testing
 
@@ -136,7 +150,8 @@ A match is a pure function of its `MatchConfig` (level, ships, spawns, seed, tun
 | Bot tests | `core/test/difficulty` | human input limit, crash rates, refuelling, no waggle, determinism |
 | Snapshot tests | `core/test/snapshot` | bit-exact restore, rollback, field-coverage guard |
 | Replay and golden tests | `core/test/replay` + `client/public/golden` | behaviour lock, cross-machine determinism |
-| Protocol tests | `shared/test` | packet round trips |
+| Protocol and transport tests | `shared/test` | packet round trips, link simulator |
+| Netcode tests | `server/test` | room rules, lobby routing, bot fill and takeover, clock lead, prediction accuracy over a virtual lossy link |
 
 `pnpm typecheck`, `pnpm test` (core + shared) and `pnpm build` must pass. The suite takes about a minute. Feel is judged by play-testing, not tests.
 

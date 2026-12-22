@@ -8,13 +8,47 @@ import type { MatchConfig } from "@mayhem/core";
 //   * snapshot frames: binary, server -> client, ~20 Hz (full world snapshot from @mayhem/core's encodeWorld)
 // All multi-byte numbers are little-endian.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 4;
+
+/**
+ * What happens when a room is not full: `auto` bots fill the empty seats after a countdown, `host` the host starts the match
+ * (with bots in the empty seats) when ready, `none` it waits for humans only.
+ */
+export type FillMode = "auto" | "host" | "none";
+
+/** How a client wants to join: the always-on arena, quick-match a public room, create a private one, or join one by its code. */
+export interface JoinRequest {
+  mode?: "quick" | "create" | "join" | "arena";
+  /** how a quick/create room fills empty seats (default: quick `auto`, create `host`) */
+  fill?: FillMode;
+  /** join: the room code */
+  room?: string;
+  /** quick/create: seats (2-4) and 1-based level; quick-match only pairs players who ask for the same */
+  ships?: number;
+  level?: number;
+}
 
 export type ControlMessage =
-  | { type: "hello"; protocol: number; name?: string }
-  | { type: "welcome"; protocol: number; slot: number; config: MatchConfig }
-  | { type: "start"; tick: number }
-  | { type: "over"; tick: number; winner: number }
+  | ({ type: "hello"; protocol: number; name?: string } & JoinRequest)
+  /** server -> client: you are `slot` of `ships` in room `room`; the match will be on `level` (1-based), so load it now */
+  | { type: "welcome"; protocol: number; slot: number; ships: number; level: number; room: string }
+  /**
+   * server -> client: no match running yet. `have` of `ships` seats are filled; `fillMs` is how long until bots fill the
+   * empty seats (null: not counting down yet); `host` is the slot that may send `go`.
+   */
+  | { type: "wait"; have: number; ships: number; fillMs: number | null; host: number; fill: FillMode }
+  /** client -> server: level loaded and clock synced, ready to play */
+  | { type: "ready" }
+  /** client (host) -> server: start now, bots fill the empty seats */
+  | { type: "go" }
+  /**
+   * server -> client: you are in the match. `tick` is the server's current tick (0 for a new match; later when you take
+   * over a bot's seat mid-match). `bots[i]` says whether ship i is a bot.
+   */
+  | { type: "start"; config: MatchConfig; tick: number; bots: boolean[] }
+  /** clocks: the client sends t (its own ms), the server answers with the same t and its current tick */
+  | { type: "ping"; t: number }
+  | { type: "pong"; t: number; tick: number }
   | { type: "error"; message: string }
   | { type: "bye" };
 
@@ -63,17 +97,22 @@ export function decodeInputPacket(b: Uint8Array): InputPacket {
  */
 export interface SnapshotFrame {
   tick: number;
+  /** per ship: the newest input tick the server has received from it */
   ackTicks: number[];
+  /** per ship: the input the server last applied, which a client assumes the other ships keep holding */
+  inputs: number[];
   world: Float64Array;
 }
 
 export function encodeSnapshotFrame(f: SnapshotFrame): Uint8Array {
-  const headerLen = 6 + f.ackTicks.length * 4;
+  const n = f.ackTicks.length;
+  const headerLen = 6 + n * 4 + n;
   const pad = (8 - (headerLen % 8)) % 8; // keep the doubles 8-byte aligned so the client can view them in place
   const out = new Uint8Array(headerLen + pad + f.world.length * 8);
   const v = new DataView(out.buffer);
   out[0] = Packet.Snapshot; out[1] = f.ackTicks.length; v.setUint32(2, f.tick, true);
   f.ackTicks.forEach((t, i) => v.setUint32(6 + i * 4, t, true));
+  f.inputs.forEach((b, i) => { out[6 + n * 4 + i] = b & 255; });
   const base = headerLen + pad;
   for (let i = 0; i < f.world.length; i++) v.setFloat64(base + i * 8, f.world[i], true);
   return out;
@@ -83,13 +122,14 @@ export function decodeSnapshotFrame(b: Uint8Array): SnapshotFrame {
   if (b.length < 6 || b[0] !== Packet.Snapshot) throw new Error("not a snapshot frame");
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const n = b[1];
-  const headerLen = 6 + n * 4;
+  const headerLen = 6 + n * 4 + n;
   const base = headerLen + ((8 - (headerLen % 8)) % 8);
   if (b.length < base || (b.length - base) % 8 !== 0) throw new Error("bad snapshot frame length");
   const ackTicks = Array.from({ length: n }, (_, i) => v.getUint32(6 + i * 4, true));
   const world = new Float64Array((b.length - base) / 8);
   for (let i = 0; i < world.length; i++) world[i] = v.getFloat64(base + i * 8, true);
-  return { tick: v.getUint32(2, true), ackTicks, world };
+  const inputs = Array.from(b.subarray(6 + n * 4, 6 + n * 5));
+  return { tick: v.getUint32(2, true), ackTicks, inputs, world };
 }
 
 export const packetType = (b: Uint8Array): number => b[0];

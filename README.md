@@ -41,7 +41,8 @@ The **tunables panel** edits every feel-relevant number live (gravity, friction,
 ```
 packages/core     Pure, deterministic 40 Hz simulation (no DOM/clock/IO). Unit-tested.
 packages/client   Vite + Canvas2D renderer, input, tunables panel.
-packages/shared   Draft wire protocol (input packets, snapshot frames).
+packages/shared   Wire protocol, transport interface, client prediction and session logic.
+packages/server   Authoritative match server (Node, ws).
 tools/            convert_assets.py — legacy BMP -> PNG/bit-masks/JSON.
 ```
 
@@ -72,6 +73,8 @@ Gamepad input, better bots, touch controls, networking. (DCA turrets are deliber
 
 ## Progress log
 
+- **Online menu and arena** — Play online in the menu (join the always-on arena, quick match, host a private room, join by code); Esc in an online game opens a menu with Leave; empty seats are bots after a countdown, when the host presses Enter, or never (humans only); bots no longer crash by tilting over their own pad on take-off.
+- **M3 online** — authoritative 40 Hz server over WebSocket, client prediction with whole-world re-simulation, lag/loss simulator and net overlay, quick-match and private rooms (`&room=CODE`), bots fill empty seats (after 10 s or host Enter) and a human can take a bot's seat mid-match, and a Docker image that serves the client and the game on one port. Try: `pnpm dev:server`, `pnpm dev`, open `/?online` in two windows (`&lag=100&loss=5` simulates a bad link), or `docker build -t mayhem-online . && docker run -p 8787:8787 mayhem-online` and open `http://localhost:8787/?online`.
 - **M2 core hardening** — world snapshot/restore (bit-exact, ~1-2 KB), input log + replay with checkpoint hashes, golden replays checked in Node and in the browser (`/?selftest`), `packages/shared` with the draft network protocol, core compiled without the DOM lib, CI workflow (not yet run).
 - **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
 - **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.

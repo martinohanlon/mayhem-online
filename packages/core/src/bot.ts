@@ -67,8 +67,9 @@ export interface BotState {
   wasDead: boolean;
   homeField: Int32Array | null; // path distance to the home pad, for fuel planning
   homeFieldTick: number;
+  liftoff: boolean; // just left a pad: climb straight up until clear of the ground
 }
-export const createBot = (mode: BotMode = "hunter", skill: SkillName = "hard"): BotState => ({ mode, skill, decideTick: -1e9, held: 0, engaged: false, wantAngle: null, lastFire: -1e9, crashes: 0, crashX: -1e9, crashY: -1e9, lastCrashTick: -1e9, wasDead: false, homeField: null, homeFieldTick: -1e9, field: null, goalCell: -1, fieldTick: -1e9, btn: { thrust: { on: false, tick: -1e9 }, shield: { on: false, tick: -1e9 } } });
+export const createBot = (mode: BotMode = "hunter", skill: SkillName = "hard"): BotState => ({ mode, skill, decideTick: -1e9, held: 0, engaged: false, wantAngle: null, lastFire: -1e9, crashes: 0, crashX: -1e9, crashY: -1e9, lastCrashTick: -1e9, wasDead: false, homeField: null, homeFieldTick: -1e9, liftoff: false, field: null, goalCell: -1, fieldTick: -1e9, btn: { thrust: { on: false, tick: -1e9 }, shield: { on: false, tick: -1e9 } } });
 
 /** Human-like button: a bot may not press, release and press faster than a person can. A button keeps its state for at
  *  least `hold` ticks; `free` lets it release at once (a human can always let go). */
@@ -275,6 +276,7 @@ function wallRepulsion(l: LevelData, cx: number, cy: number): { x: number; y: nu
 }
 
 const HOVER_HEIGHT = 50;
+const LIFTOFF_CLEAR = 28; // px above the pad before a bot may tilt, aim or shoot (tilted over a pad it falls back and crashes)
 // Humans crash while fighting and landing, not while flying a corridor. Low skill is sloppiness in fights; travelling
 // between fights keeps at least this much care, reaction and speed discipline, so a bot can always leave its base.
 const TRAVEL_CARE = 1, TRAVEL_REACTION = 1, TRAVEL_CRUISE = 1.9; // = the hard bot, which flies every level cleanly
@@ -352,6 +354,16 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   }
   const needFuel = s.fuel < Math.max(t.maxFuel * skill.refuelBelow, trip) || (s.landed && s.fuel < t.maxFuel * skill.refuelTo);
 
+  // taking off: stay upright and keep climbing until clear of the pad. A tilted ship that sinks 1 px back onto its pad
+  // crashes, so no turning toward the enemy, no shooting, and no 'do not thrust at a ship' veto until it is well up.
+  if (s.landed && !needFuel) state.liftoff = true;
+  if (state.liftoff) {
+    let h = Infinity;
+    for (const p of w.level.platforms) if (s.x >= p.xmin - 9 && s.x <= p.xmax - 23) h = Math.min(h, p.yflat - 29 - s.y >= -3 ? p.yflat - 29 - s.y : h);
+    if (h >= LIFTOFF_CLEAR || h === Infinity || s.fuel <= 0 || needFuel) state.liftoff = false;
+  }
+  const lift = state.liftoff;
+
   // ---- choose where to go ----
   let tx = homeX, ty = homeY - HOVER_HEIGHT; // default: hover over home
   const engaged = enemy !== undefined && !needFuel && edist < skill.fireRange && los;
@@ -406,7 +418,7 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
 
   // ---- aim / shoot ----
   let wantAim: number | null = null;
-  if (engaged && !seek) {
+  if (engaged && !seek && !lift) {
     wantAim = bearing(cx, cy, ex, ey) + skill.aimError * Math.sin(w.tick * 0.05 + me * 2.1); // slow deterministic wobble
   }
 
@@ -415,6 +427,7 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   if (needFuel && !goHome && Math.abs(dxw(W_, homeX - cx)) < 40) wantAngle = 0;
   if (wantAim !== null) { wantAim = ((wantAim % 360) + 360) % 360; wantAngle = wantAim > 180 ? wantAim - 360 : wantAim; }
 
+  if (lift) wantAngle = 0;
   state.wantAngle = wantAngle;
   let input = 0;
   const diff = angleDiff(((wantAngle % 360) + 360) % 360, s.angle);
@@ -440,7 +453,7 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   }
   // Falling with the enemy ahead (e.g. above the bot): braking beats crashing, so thrust anyway.
   const fallingBlind = noseAtShip && s.vy > 0.6 && edist > 90;
-  const forbid = landedWait || (noseAtShip && !fallingBlind) || s.fuel <= 0 || !(tilt <= 50 || s.vy > 1.5);
+  const forbid = lift ? s.fuel <= 0 : landedWait || (noseAtShip && !fallingBlind) || s.fuel <= 0 || !(tilt <= 50 || s.vy > 1.5);
   // Every press lasts at least `hold` ticks, so look that far ahead: thrust if a burst of that length ends nearer the
   // wanted vertical speed than coasting does. (Per tick: coasting adds ~gravity, thrust subtracts thrust*cos(angle).)
   const hold = t.botHoldTicks;
@@ -449,7 +462,7 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   const vyBurn = s.vy + hold * k * (t.gravity - s.thrustMax * cosDeg(s.angle));
   const wantThrust = !forbid && (Math.abs(vyBurn - dvy) < Math.abs(vyCoast - dvy));
   const takeoff = s.landed && !needFuel && s.fuel > 0;
-  if (pressed(state, "thrust", takeoff || wantThrust, w.tick, hold, forbid)) input |= Input.THRUST;
+  if (pressed(state, "thrust", lift ? s.vy > -1.2 : takeoff || wantThrust, w.tick, hold, forbid)) input |= Input.THRUST;
   return input;
 }
 

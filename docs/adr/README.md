@@ -18,3 +18,6 @@ Not every choice needs an ADR: feel and tuning live in tunables and play-testing
 | [0008](0008-original-bug-rulings.md) | Rulings on the original's bugs and quirks | Accepted |
 | [0009](0009-no-original-comparison-harness.md) | Drop the original-vs-fixed toggles and golden traces against the C++ original | Accepted |
 | [0010](0010-bots-obey-human-input-limits.md) | Bots may only produce inputs a human could | Accepted |
+| [0011](0011-server-authoritative-netcode.md) | Server-authoritative netcode with whole-world client prediction over WebSocket | Accepted |
+| [0012](0012-rooms-quick-match-and-bot-fill.md) | Rooms, quick-match and bot fill | Accepted |
+| [0013](0013-online-menu-arena-and-fill-modes.md) | Online menu, the always-on arena and empty-seat modes | Accepted |
