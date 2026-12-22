@@ -1,8 +1,9 @@
+import { SKILLS, SKILL_NAMES, SkillName } from "@mayhem/core";
 import type { Tunables } from "@mayhem/core";
 import { sound } from "./audio";
 
 export type Controller = "human" | "turret" | "hunter";
-export interface Setup { count: number; controllers: Controller[]; spawns: number[]; level: number }
+export interface Setup { count: number; controllers: Controller[]; spawns: number[]; level: number; difficulty: SkillName }
 interface View { w: number; h: number; scale: number }
 
 /** Live panel: match setup + every feel-relevant tunable. "Reset to original" restores the C++ values. */
@@ -54,6 +55,12 @@ export function buildPanel(
   refreshers.push(() => { sp.value = setup.spawns.slice(0, setup.count).join(","); });
   row("spawn platforms", sp);
 
+  const dsel = document.createElement("select");
+  for (const n of SKILL_NAMES) { const o = document.createElement("option"); o.value = n; o.textContent = n; dsel.appendChild(o); }
+  dsel.onchange = () => { setup.difficulty = dsel.value as SkillName; onRestart(); };
+  refreshers.push(() => { dsel.value = setup.difficulty; });
+  row("bot difficulty", dsel);
+
   h("View (client only; per-view size)");
   add("view width", () => view.w, (v) => { view.w = v as number; onView(); }, "10");
   add("view height", () => view.h, (v) => { view.h = v as number; onView(); }, "10");
@@ -64,6 +71,13 @@ export function buildPanel(
   add("volume (0-1)", () => sound.volume, (v) => { sound.volume = Math.max(0, Math.min(1, v as number)); onSound(); }, "0.05");
   add("loop hold (ticks)", () => sound.loopHoldTicks, (v) => { sound.loopHoldTicks = Math.max(0, Math.round(v as number)); }, "1");
   add("refuel pitch step", () => sound.refuelPitchStep, (v) => { sound.refuelPitchStep = v as number; }, "0.001");
+
+  for (const name of SKILL_NAMES) { // live-editable bot skills; bots read them every decision, so changes apply at once
+    h(`Bot skill: ${name}`);
+    for (const k of Object.keys(SKILLS[name]) as Array<keyof typeof SKILLS.easy>) {
+      add(k, () => SKILLS[name][k], (v) => { SKILLS[name][k] = v as number; }, "any");
+    }
+  }
 
   h("Sim tunables");
   for (const k of Object.keys(original) as Array<keyof Tunables>) {

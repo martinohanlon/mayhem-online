@@ -61,6 +61,8 @@ Done: spike 1 (physics, landing, fuel, shield), debris, bullets, ship↔ship col
 
 Bot rule (Martin): bots must only produce inputs a human could, e.g. no pressing, releasing and pressing thrust faster than a person can (`botHoldTicks`, enforced in `bot.ts` by `pressed()`; a test checks it). Do not tune bots by breaking this.
 
-Not yet: gamepad, bot pass (started, see BUILD_PLAN 1.8) (bots ignore powerups and warps), original-vs-fixed toggles and golden-trace tests (DESIGN §7/§12), networking, touch controls. See [BUILD_PLAN.md](BUILD_PLAN.md) for the order; Martin picks commit points.
+Bot skills live in `SKILLS` in `bot.ts` (easy/normal/hard, tuned by feel in the dev panel); every skill must keep the human-rate rule.
+
+Not yet: gamepad, networking, touch controls. See [BUILD_PLAN.md](BUILD_PLAN.md) for the order; Martin picks commit points.
 
 Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record the answer in DESIGN.md §10.

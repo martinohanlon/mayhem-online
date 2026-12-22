@@ -1,6 +1,6 @@
 import {
   BotState, Input, LevelData, LevelJson, ORIGINAL_TUNABLES, ShipMasks, Tunables, World, botInput, buildShipMasks, createBot,
-  createTunables, createWorld, decodeBaseMask, parseLevel, step,
+  createTunables, createWorld, decodeBaseMask, parseLevel, step, SKILL_NAMES, SkillName,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
 import { Menu } from "./menu";
@@ -76,6 +76,7 @@ async function main() {
     controllers: ["human", "hunter", "hunter", "hunter"] as Controller[], // P1 human, the rest hunter bots
     spawns: (q.get("spawns") ?? "0,1,2,3").split(",").map(Number),
     level: levelIdx,
+    difficulty: (SKILL_NAMES as string[]).includes(q.get("bots") ?? "") ? (q.get("bots") as SkillName) : ("normal" as SkillName),
   };
   const makeMasks = (): ShipMasks[] =>
     Array.from({ length: MAX_SHIPS }, (_, i) => buildShipMasks(decodeBaseMask(shipsJson.masks[`ship${i + 1}`]), tunables.angleStep));
@@ -116,7 +117,7 @@ async function main() {
   const down = new Set<string>();
   const state = { paused: false, slow: false, stepOnce: false };
   const bots: Array<BotState | null> = [];
-  const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c); });
+  const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c, setup.difficulty); });
   let panel: { refresh: () => void };
   let loadingLevel = false;
   let counted = false; // this match's result has been added to the wins tally
@@ -205,6 +206,8 @@ async function main() {
       get: () => CONTROLLERS.findIndex((c) => c.id === setup.controllers[p]),
       set: (i) => { setup.controllers[p] = CONTROLLERS[i].id; touch(); }, hidden: () => p >= setup.count,
     })),
+    { kind: "choice", label: "Bot difficulty", options: () => ["Easy", "Normal", "Hard"], get: () => SKILL_NAMES.indexOf(setup.difficulty),
+      set: (i) => { setup.difficulty = SKILL_NAMES[i]; touch(); } },
     { kind: "choice", label: "Level", options: () => levelNames, get: () => setup.level, set: (i) => { setup.level = i; touch(); } },
     { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => tunables.startLives,
       set: (i) => { tunables.startLives = i; touch(); } },

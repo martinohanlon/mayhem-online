@@ -98,6 +98,24 @@ describe("game over (B3: draw)", () => {
 });
 
 describe("bot navigation", () => {
+  it("wrapping levels: hunters cross the seam when it is the short way, and still arrive", () => {
+    let reached = 0, total = 0, crossings = 0;
+    for (const lvl of [5, 6]) for (const sp of [[0, 7], [4, 9], [9, 4], [3, 6], [6, 3], [1, 8]]) {
+      if (sp.some((x) => x >= (lvl === 5 ? 11 : 9))) continue;
+      const w = loadWorld(2, sp, lvl); const bot = createBot("hunter"); w.ships[0].lives = 1000; const s = w.ships[1];
+      let px = s.x;
+      for (let i = 0; i < 4000; i++) {
+        step(w, [0, botInput(w, 1, bot)]);
+        if (Math.abs(s.x - px) > 500) crossings++; // x jumped from one edge to the other
+        px = s.x;
+        if (Math.hypot(s.x - w.ships[0].x, s.y - w.ships[0].y) < 300) { reached++; break; }
+      }
+      total++;
+    }
+    expect(crossings).toBeGreaterThan(0);
+    expect(reached / total).toBeGreaterThanOrEqual(0.7);
+  });
+
   it("level 2: a hunter on the bottom-left pad climbs out of the base toward an idle enemy", () => {
     const w = loadWorld(2, undefined, 2); const bot = createBot("hunter");
     let best = 1e9;
