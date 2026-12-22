@@ -1,12 +1,19 @@
 export interface Platform { xmin: number; xmax: number; yflat: number }
 
+/** A box that teleports a ship to `to` (velocity kept). Missing bounds are open-ended. */
+export interface Warp {
+  from: { xmin?: number; xmax?: number; ymin?: number; ymax?: number };
+  to: { x: number; y: number };
+}
+
 export interface LevelJson {
   id: string;
+  name?: string;
   width: number;
   height: number;
   platforms: Platform[];
   edge: { leftx: number; rightx: number; topy: number; bottomy: number; wrapx: boolean; wrapy: boolean };
-  warps?: unknown[];
+  warps?: Warp[];
   assets: Record<string, string>;
 }
 
@@ -18,6 +25,7 @@ export interface LevelData {
   solid: Uint8Array;
   platforms: Platform[];
   edge: LevelJson["edge"];
+  warps: Warp[];
 }
 
 /** Unpack a 1-bit-per-pixel MSB-first buffer (as written by tools/convert_assets.py). */
@@ -35,6 +43,7 @@ export function parseLevel(json: LevelJson, collisionBin: Uint8Array): LevelData
     solid: unpackBits(collisionBin, json.width * json.height),
     platforms: json.platforms,
     edge: json.edge,
+    warps: json.warps ?? [],
   };
 }
 

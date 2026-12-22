@@ -1,0 +1,98 @@
+# Mayhem Online — Build Plan (draft)
+
+It refines the phases in [DESIGN.md §8](DESIGN.md) into milestones that can each be play-tested on their own. The order is a proposal. Every milestone ends with a **play-test gate**: Martin plays it and calls the feel before we move on. Size is rough effort for one person working with Claude (S ≈ a session, M ≈ a few sessions, L ≈ a week or more).
+
+## Where we are
+
+Done: physics, landing, fuel and shield; bullets; debris; ship↔ship collisions; hunter and turret bots; 2–4 view split-screen; debug panel with tunables; level 1 only; 20 core tests.
+
+## Milestone 1 — Complete the local game (web, 1 device)
+
+Goal: the original's whole single-screen game is playable. This is also the test harness for everything later.
+
+| # | Item | Size | Notes |
+|---|------|------|-------|
+| 1.1 | Powerups (5 types) — **done, play-tested** | M | Include the B9 (bounds) and B10 (back-shot) fixes. Needs the original's spawn rules from `../mayhem`. Powerups will be **configurable from the menu** later (on/off, which types, frequency), so build them behind a config object, not hard-coded. |
+| 1.2 | **Sound effects** — **done, play-tested** | M | Port the original's six sounds (`assets/default/sfx_*.WAV`: boom, shoot, rebound, and the thrust, shield and refuel loops) through Web Audio. They are small 16-bit mono WAVs that every browser decodes, so the pipeline copies them as-is. Sound is derived from ship state each tick, as the original does (the core stays pure); the client plays it. Per-ship loops start and stop with state; sounds from other ships are attenuated. Mute and volume live in the menu (1.9). Browser autoplay rules need a first-tap unlock. |
+| 1.3 | Level 1 warp zone — **done, play-tested** | S | Warps are already listed in `level.json` but unimplemented. |
+| 1.4 | Levels 2–6 via the asset pipeline — **done, play-tested** | M | Extend `convert_assets.py`. Levels 5–6 wrap (`wrapx`); level 6 has a separate collision bitmap. |
+| 1.5 | Game modes as the original | M | Confirm the list from the legacy code (lives, score, last standing). Match end and restart flow. |
+| 1.6 | Gamepad input | S | Per-player mapping on top of the four keysets. |
+| 1.7 | Bot pass | M | Tune by feel; difficulty levels; per-level behaviour (wrap, warps, powerups). |
+| 1.8 | Original-vs-fixed toggles + golden traces | M | DESIGN §7/§12. Locks the physics against regressions before netcode. |
+| 1.9 | **Game menu**, built to grow | M | Start screen: players/bots, controllers, level, mode, start. Data-driven (a list of screens/entries registered by feature) so later milestones add Online, Settings, etc. without rewrites. Replaces the debug panel as the normal way to start a match; the panel stays as a dev tool. |
+
+Gate: Martin plays all 6 levels locally with 2–4 players and bots, started from the menu; feel matches the original except the agreed fixes.
+
+## Milestone 2 — Core hardening for netcode
+
+Goal: make the sim safe to run on a server and to roll back. No visible change; do it before any network code.
+
+- 2.1 **State snapshot/restore** for the world (serialise and rebuild bit-for-bit). Needed for prediction and for snapshots. (S–M)
+- 2.2 **Input log + replay**: record inputs and seed, replay to the same final state. Doubles as a test and bug-report tool. (S)
+- 2.3 Cross-platform determinism check: same trace on Node and in the browser, on Windows and Linux. (S)
+- 2.4 Remove or isolate any client-only types from `@mayhem/core`; add a `shared` package for protocol types. (S)
+
+Gate: a recorded match replays identically everywhere; CI runs it.
+
+## Milestone 3 — Online alpha (desktop browsers)
+
+Goal: two to four people in different places play one match. Anonymous quick play only, per the decisions.
+
+| # | Item | Size |
+|---|------|------|
+| 3.1 | Node server package, tick loop at 40 Hz, one room | M |
+| 3.2 | Transport abstraction + WebSocket implementation | S |
+| 3.3 | Protocol: input bitfield with sequence numbers and redundancy; 20 Hz snapshots | M |
+| 3.4 | Client prediction of the own ship + reconciliation; remote ships interpolated about 100 ms behind | L |
+| 3.5 | Rooms: create/join by code or link; quick-match; bots fill empty slots | M |
+| 3.6 | Network debug overlay: ping, jitter, correction size; lag/loss simulator | S |
+| 3.7 | Container image for the small local host (decision: start local) | S |
+
+Gate: Martin plays across a real network with simulated 100 ms and 5% loss; own-ship feel stays close to local. Bullet hit fairness is judged here. Add lag compensation only if it is poor.
+
+## Milestone 4 — Mobile (single player)
+
+Goal: portrait, touch, solo against bots. Local multiplayer stays web only.
+
+- 4.1 Portrait layout and the viewport size, which is still to be discovered. Keep it a tunable. (M)
+- 4.2 Touch controls: thrust, rotate, fire and shield; design and tune by feel. (M–L)
+- 4.3 Mobile audio: autoplay unlock, silent-switch and interruption handling, mixing for small speakers. (S)
+- 4.4 PWA, then Capacitor wrapper for iOS/Android. (M)
+- 4.5 Performance pass on a mid-range phone: mask collisions, bot pathfinding grid, canvas draw cost. (M)
+
+Gate: Martin plays a full bot match on a phone.
+
+## Milestone 5 — Polish and launch (non-commercial)
+
+- 5.1 Extend the menu (from 1.9) with lobby, settings, name entry. (M)
+- 5.2 Music and new OSS sound assets to replace the originals where wanted; visual refresh of art, with Lee. (L)
+- 5.3 Reconnect/rejoin; spectators (the snapshot stream already serves them). (M)
+- 5.4 Day-2 features, only if wanted: matchmaking, leaderboards, chat/emotes. (L)
+- 5.5 Hosting decision and deployment; store submission if we go that way. (M)
+- 5.6 Licence and credits pass: OSS licence for the repo, asset provenance, the original's shareware status noted. (S)
+
+## Cross-cutting, from now on
+
+- **Tests:** `pnpm test`, `typecheck` and `build` pass before each handoff. Add a core test with every sim change.
+- **CI:** add GitHub Actions (typecheck, test, build) once the repo is pushed. (S)
+- **Docs:** README progress log and DESIGN §10 decisions kept current. AGENTS.md updated when conventions change.
+- **Commits:** Martin chooses commit points.
+- **Feel loop:** one change at a time, short note on how to try it, then wait for feedback.
+
+## Risks to watch
+
+| Risk | Mitigation |
+|------|------------|
+| Pixel-mask collision differs slightly from Allegro's rasteriser | Golden traces; accept small differences if feel is right. |
+| Prediction on a pixel-perfect, 40 Hz sim feels off or desyncs | Milestone 2 first; snapshot/restore and replay tests; start with full snapshots. |
+| Touch controls can't match the keyboard's precision | Prototype early in Milestone 4; consider assists such as auto-level, as a tunable. |
+| Bots too weak or too brutal | Difficulty levels and per-bot tunables. |
+| Scope creep (powerups, modes, social) | Each milestone has a gate; day-2 items are explicitly deferred. |
+
+## Decisions on this plan (Martin)
+
+1. **Online (M3) before mobile (M4).** Keep the order.
+2. **All 6 levels in M1**, plus a game menu that adapts as the game develops (item 1.9).
+3. **Gamepad stays in M1** (item 1.6).
+4. **No dates.** It's for fun; it's ready when it's ready. Milestone gates are the only checkpoints.

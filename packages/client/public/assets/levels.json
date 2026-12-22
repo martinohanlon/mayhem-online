@@ -1,0 +1,28 @@
+{
+  "levels": [
+    {
+      "id": "level1",
+      "name": "Level 1"
+    },
+    {
+      "id": "level2",
+      "name": "Level 2"
+    },
+    {
+      "id": "level3",
+      "name": "Level 3"
+    },
+    {
+      "id": "level4",
+      "name": "Level 4"
+    },
+    {
+      "id": "level5",
+      "name": "Level 5"
+    },
+    {
+      "id": "level6",
+      "name": "Level 6"
+    }
+  ]
+}

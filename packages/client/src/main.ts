@@ -1,7 +1,8 @@
 import {
-  BotState, Input, LevelJson, ORIGINAL_TUNABLES, ShipMasks, Tunables, World, botInput, buildShipMasks, createBot,
+  BotState, Input, LevelData, LevelJson, ORIGINAL_TUNABLES, ShipMasks, Tunables, World, botInput, buildShipMasks, createBot,
   createTunables, createWorld, decodeBaseMask, parseLevel, step,
 } from "@mayhem/core";
+import { Sfx, sound } from "./audio";
 import { Controller, Setup, buildPanel } from "./panel";
 
 const TICK = 1 / 40; // the sim's fixed step: the original's 0.025 s time base
@@ -35,14 +36,28 @@ interface Rect { x: number; y: number; w: number; h: number }
 
 async function main() {
   const A = "/assets/";
-  const [levelJson, bin, shipsJson, map, mini, boom] = await Promise.all([
-    load<LevelJson>(A + "level1/level.json"),
-    load<Uint8Array>(A + "level1/collision.bin", "bin"),
+  const [levelsIndex, shipsJson, boom] = await Promise.all([
+    load<{ levels: Array<{ id: string; name: string }> }>(A + "levels.json"),
     load<{ masks: Record<string, string> }>(A + "ships/ships.json"),
-    image(A + "level1/map.png"),
-    image(A + "level1/minimap.png"),
     image(A + "fx/explosion.png"),
   ]);
+  const levelNames = levelsIndex.levels.map((l) => l.name);
+
+  // levels load on demand (a level is ~1 MB of art) and are cached
+  interface LevelAssets { data: LevelData; map: HTMLImageElement; mini: HTMLImageElement }
+  const levelCache = new Map<number, LevelAssets>();
+  const loadLevel = async (n: number): Promise<LevelAssets> => {
+    const hit = levelCache.get(n);
+    if (hit) return hit;
+    const d = `${A}level${n + 1}/`;
+    const [json, bin, map, mini] = await Promise.all([
+      load<LevelJson>(d + "level.json"), load<Uint8Array>(d + "collision.bin", "bin"), image(d + "map.png"), image(d + "minimap.png"),
+    ]);
+    const assets = { data: parseLevel(json, bin), map, mini };
+    levelCache.set(n, assets);
+    return assets;
+  };
+  const puImgs = await Promise.all([1, 2, 3, 4, 5].map((n) => image(`${A}powerups/powerup${n}.png`)));
   const shipImgs: ShipImages[] = [];
   for (let n = 1; n <= MAX_SHIPS; n++) {
     const [normal, thrust, thrust2, shield] = await Promise.all(
@@ -50,17 +65,20 @@ async function main() {
     shipImgs.push({ normal, thrust, thrust2, shield });
   }
 
+  const sfx = new Sfx(A + "sfx/");
   const tunables: Tunables = createTunables();
-  const level = parseLevel(levelJson, bin);
   const q = new URLSearchParams(location.search);
+  let levelIdx = Math.min(levelNames.length, Math.max(1, Number(q.get("level")) || 1)) - 1;
+  let lv = await loadLevel(levelIdx);
   const setup: Setup = {
     count: Math.min(MAX_SHIPS, Math.max(2, Number(q.get("players")) || 2)),
     controllers: ["human", "hunter", "hunter", "hunter"] as Controller[], // P1 human, the rest hunter bots
     spawns: (q.get("spawns") ?? "0,1,2,3").split(",").map(Number),
+    level: levelIdx,
   };
   const makeMasks = (): ShipMasks[] =>
     Array.from({ length: MAX_SHIPS }, (_, i) => buildShipMasks(decodeBaseMask(shipsJson.masks[`ship${i + 1}`]), tunables.angleStep));
-  let world: World = createWorld(level, makeMasks(), tunables, setup.count, setup.spawns);
+  let world: World = createWorld(lv.data, makeMasks(), tunables, setup.count, setup.spawns);
 
   // --- view settings (client only; viewport size is a tunable to discover during dev) ---
   const view = { w: 360, h: 520, scale: 0 /* 0 = auto fit */ }; // per-view size; with 3-4 views the height is halved
@@ -79,7 +97,7 @@ async function main() {
     const views = rects.slice(0, n);
     const W = n === 1 ? vw + MAP_GAP : 2 * vw + MAP_GAP;
     const H = n >= 3 ? 2 * vh + ROW_GAP : vh;
-    const mw = Math.ceil(level.width / MINI_SCALE), mh = Math.ceil(level.height / MINI_SCALE);
+    const mw = Math.ceil(lv.data.width / MINI_SCALE), mh = Math.ceil(lv.data.height / MINI_SCALE);
     return { W, H, views, mini: { x: vw + Math.floor((MAP_GAP - mw) / 2), y: Math.floor((H - mh) / 2), w: mw, h: mh } };
   };
   let layout = layoutFor(viewShips().length);
@@ -99,10 +117,19 @@ async function main() {
   const bots: Array<BotState | null> = [];
   const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c); });
   let panel: { refresh: () => void };
+  let loadingLevel = false;
   const restart = () => {
+    if (setup.level !== levelIdx) { // switch level: load it, then restart on it
+      if (!loadingLevel) {
+        loadingLevel = true;
+        loadLevel(setup.level).then((l) => { lv = l; levelIdx = setup.level; }, () => { setup.level = levelIdx; })
+          .finally(() => { loadingLevel = false; restart(); });
+      }
+      return;
+    }
     setup.spawns = Array.from({ length: setup.count }, (_, i) => (Number.isInteger(setup.spawns[i]) ? setup.spawns[i] : i));
-    world = createWorld(level, makeMasks(), tunables, setup.count, setup.spawns);
-    resetBots(); prev = snap(); resize(); panel?.refresh();
+    world = createWorld(lv.data, makeMasks(), tunables, setup.count, setup.spawns);
+    sfx.stopAll(); resetBots(); prev = snap(); resize(); panel?.refresh();
   };
   const cycleController = (i: number) => {
     const order: Controller[] = ["human", "turret", "hunter"];
@@ -111,12 +138,18 @@ async function main() {
   };
   addEventListener("keydown", (e) => {
     const gameKey = e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter";
+    sfx.unlock(); // browsers allow audio only after a user gesture
     if (e.repeat) { if (gameKey) e.preventDefault(); return; }
     if (e.code === "Tab") { document.getElementById("panel")!.classList.toggle("hidden"); e.preventDefault(); return; }
     if (e.code === "KeyR") restart();
-    if (e.code === "KeyP") state.paused = !state.paused;
+    if (e.code === "BracketRight" || e.code === "BracketLeft") {
+      const d = e.code === "BracketRight" ? 1 : -1;
+      setup.level = (setup.level + d + levelNames.length) % levelNames.length; restart();
+    }
+    if (e.code === "KeyP") { state.paused = !state.paused; sfx.setPaused(state.paused); }
+    if (e.code === "F9") { sound.muted = !sound.muted; sfx.applyVolume(); panel?.refresh(); e.preventDefault(); }
     if (e.code === "KeyT") state.slow = !state.slow;
-    if (e.code === "Backslash") { state.paused = true; state.stepOnce = true; }
+    if (e.code === "Backslash") { state.paused = true; sfx.setPaused(true); state.stepOnce = true; }
     if (e.code === "Equal" || e.code === "NumpadAdd") { setup.count = Math.min(MAX_SHIPS, setup.count + 1); restart(); }
     if (e.code === "Minus" || e.code === "NumpadSubtract") { setup.count = Math.max(2, setup.count - 1); restart(); }
     if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey) { const i = Number(e.code[5]) - 1; if (i < setup.count) cycleController(i); }
@@ -125,6 +158,7 @@ async function main() {
   });
   addEventListener("keyup", (e) => down.delete(e.code));
   addEventListener("blur", () => down.clear());
+  addEventListener("pointerdown", () => sfx.unlock());
   const any = (c: string[]) => c.some((k) => down.has(k));
   const humanInput = (i: number) => {
     const humans = setup.controllers.slice(0, setup.count).filter((c) => c === "human").length;
@@ -140,7 +174,7 @@ async function main() {
   const sampleInputs = (): number[] =>
     world.ships.map((_, i) => (setup.controllers[i] === "human" ? humanInput(i) : botInput(world, i, bots[i]!)));
 
-  panel = buildPanel(document.getElementById("panel")!, tunables, ORIGINAL_TUNABLES, view, resize, restart, setup, MAX_SHIPS);
+  panel = buildPanel(document.getElementById("panel")!, tunables, ORIGINAL_TUNABLES, view, resize, restart, setup, MAX_SHIPS, () => sfx.applyVolume(), levelNames);
 
   // --- fixed-timestep loop with render interpolation ---
   const snap = () => world.ships.map((s) => ({ px: s.px, py: s.py }));
@@ -153,7 +187,7 @@ async function main() {
     dt = Math.min(dt, 0.25);
     if (!state.paused) acc += dt * (state.slow ? 0.25 : 1);
     let n = 0;
-    const doTick = () => { prev = snap(); step(world, sampleInputs()); ticksThisSec++; };
+    const doTick = () => { prev = snap(); step(world, sampleInputs()); sfx.onTick(world); ticksThisSec++; };
     while (acc >= TICK && n < 8) { doTick(); acc -= TICK; n++; }
     if (n === 8) acc = 0;
     if (state.stepOnce) { doTick(); state.stepOnce = false; }
@@ -173,28 +207,38 @@ async function main() {
     const me = world.ships[shipIdx];
     const [mx, my] = interp(shipIdx, alpha);
     // camera follows the ship, clamped to the level (as the original)
+    const level = lv.data, LW = lv.map.width;
+    const wrap = level.edge.wrapx; // wrapping levels: no horizontal clamp; the world repeats left and right
+    const ks = wrap ? [-1, 0, 1] : [0];
     let cx = Math.round(mx + SHIP / 2 - r.w / 2), cy = Math.round(my + SHIP / 2 - r.h / 2);
-    cx = Math.max(0, Math.min(level.width - r.w, cx));
+    if (!wrap) cx = Math.max(0, Math.min(level.width - r.w, cx));
     cy = Math.max(0, Math.min(level.height - r.h, cy));
 
     ctx.save();
     ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
     ctx.translate(r.x, r.y);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, r.w, r.h);
-    ctx.drawImage(map, cx, cy, r.w, r.h, 0, 0, r.w, r.h);
+    for (const k of ks) ctx.drawImage(lv.map, 0, cy, LW, r.h, k * LW - cx, 0, LW, r.h);
 
     // bullets and debris: 2x2 white "big pixels", as the original
     ctx.fillStyle = "#fff";
     for (const s of world.ships) {
-      for (const b of s.bullets) if (!b.free) ctx.fillRect(b.x - cx, b.y - cy - 1, 2, 2);
-      for (const d of s.debris) if (d.active) ctx.fillRect(d.x - cx, d.y - cy - 1, 2, 2);
+      for (const k of ks) {
+        for (const b of s.bullets) if (!b.free) ctx.fillRect(b.x - cx + k * LW, b.y - cy - 1, 2, 2);
+        for (const d of s.debris) if (d.active) ctx.fillRect(d.x - cx + k * LW, d.y - cy - 1, 2, 2);
+      }
     }
 
+    // the powerup on the map (blinks in its last second)
+    const pu = world.powerup;
+    if (pu.active && !(pu.tick > world.tunables.powerupLiveTicks - 40 && Math.floor(pu.tick / 4) % 2))
+      for (const k of ks) ctx.drawImage(puImgs[pu.type - 1], pu.x - cx + k * LW, pu.y - cy);
+
     // every ship is drawn in every view
-    for (let i = 0; i < world.ships.length; i++) {
+    for (let i = 0; i < world.ships.length; i++) for (const k of ks) {
       const s = world.ships[i];
       const [ix, iy] = interp(i, alpha);
-      const dx = Math.round(ix) - cx, dy = Math.round(iy) - cy;
+      const dx = Math.round(ix) - cx + k * LW, dy = Math.round(iy) - cy;
       if (dx < -SHIP || dy < -SHIP || dx > r.w || dy > r.h) continue; // off-screen
       if (s.explode) {
         if (s.explodeTick < world.tunables.explosionTicks) {
@@ -219,6 +263,12 @@ async function main() {
     };
     bar(6, me.fuel, world.tunables.maxFuel, "#4c4"); bar(13, me.shieldForce, world.tunables.maxShield, "#48f");
     ctx.fillStyle = SHIP_COLORS[shipIdx]; ctx.font = "8px monospace";
+    if (me.option) { // held powerup: icon + time left
+      ctx.drawImage(puImgs[me.option - 1], 6, 36);
+      ctx.fillStyle = "#222"; ctx.fillRect(22, 40, 54, 4);
+      ctx.fillStyle = "#ccc"; ctx.fillRect(22, 40, (54 * me.optionTicks) / world.tunables.powerupHeldTicks, 4);
+    }
+    ctx.fillStyle = SHIP_COLORS[shipIdx];
     ctx.fillText(`P${shipIdx + 1}  lives ${me.out ? "OUT" : me.lives}`, 6, 30);
     ctx.restore();
 
@@ -228,7 +278,11 @@ async function main() {
   }
 
   function drawMinimap(r: Rect, alpha: number) {
-    ctx.drawImage(mini, 0, 0, mini.width, mini.height, r.x, r.y, r.w, r.h);
+    ctx.drawImage(lv.mini, 0, 0, lv.mini.width, lv.mini.height, r.x, r.y, r.w, r.h);
+    if (world.powerup.active) {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(r.x + Math.round((world.powerup.x + 6) / MINI_SCALE) - 1, r.y + Math.round((world.powerup.y + 6) / MINI_SCALE) - 1, 2, 2);
+    }
     for (let i = 0; i < world.ships.length; i++) {
       const s = world.ships[i];
       if (s.out) continue;

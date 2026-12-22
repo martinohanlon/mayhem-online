@@ -38,6 +38,20 @@ export interface Tunables {
   debrisImpulse: number;
   debrisInheritDivX: number;
   debrisInheritDivY: number;
+  // powerups (option.cpp). Config lives here so a menu can drive it later.
+  powerupsEnabled: boolean;
+  powerupMaxFuel: boolean; // per-type enable flags
+  powerupSlowShield: boolean;
+  powerupBackShot: boolean;
+  powerupTripleShot: boolean;
+  powerupThrust: boolean;
+  powerupAppearTicks: number; // after a ship starts exploding
+  powerupLiveTicks: number; // how long an uncollected powerup stays
+  powerupHeldTicks: number; // how long a collected powerup lasts
+  powerupThrustMax: number; // thrust powerup: thrust strength
+  powerupShieldDown: number; // slow-shield powerup: shield drain per tick
+  tripleSpreadDeg: number; // triple shot: angle of the two outer bullets
+  backShotInherit: boolean; // B10: back bullets inherit ship velocity like the front ones (original: no)
   // rules
   startLives: number;
   wallCollision: boolean; // false = bounce off walls instead of dying
@@ -74,6 +88,19 @@ export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
   debrisImpulse: 7.5,
   debrisInheritDivX: 2.5,
   debrisInheritDivY: 8.5,
+  powerupsEnabled: true,
+  powerupMaxFuel: true,
+  powerupSlowShield: true,
+  powerupBackShot: true,
+  powerupTripleShot: true,
+  powerupThrust: true,
+  powerupAppearTicks: 49,
+  powerupLiveTicks: 150,
+  powerupHeldTicks: 1500,
+  powerupThrustMax: 0.47,
+  powerupShieldDown: 1,
+  tripleSpreadDeg: 2,
+  backShotInherit: true,
   startLives: 10,
   wallCollision: true,
 });

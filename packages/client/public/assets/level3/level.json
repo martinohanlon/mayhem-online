@@ -1,0 +1,67 @@
+{
+  "id": "level3",
+  "name": "Level 3",
+  "width": 792,
+  "height": 1200,
+  "platforms": [
+    {
+      "xmin": 14,
+      "xmax": 65,
+      "yflat": 111
+    },
+    {
+      "xmin": 38,
+      "xmax": 93,
+      "yflat": 1121
+    },
+    {
+      "xmin": 713,
+      "xmax": 760,
+      "yflat": 231
+    },
+    {
+      "xmin": 473,
+      "xmax": 540,
+      "yflat": 617
+    },
+    {
+      "xmin": 565,
+      "xmax": 616,
+      "yflat": 459
+    },
+    {
+      "xmin": 343,
+      "xmax": 398,
+      "yflat": 207
+    },
+    {
+      "xmin": 316,
+      "xmax": 385,
+      "yflat": 805
+    },
+    {
+      "xmin": 492,
+      "xmax": 548,
+      "yflat": 987
+    },
+    {
+      "xmin": 66,
+      "xmax": 145,
+      "yflat": 1180
+    }
+  ],
+  "edge": {
+    "leftx": 0,
+    "rightx": 791,
+    "topy": 0,
+    "bottomy": 1500,
+    "wrapx": false,
+    "wrapy": false
+  },
+  "warps": [],
+  "assets": {
+    "map": "level3/map.png",
+    "minimap": "level3/minimap.png",
+    "collision": "level3/collision.bin"
+  }
+}

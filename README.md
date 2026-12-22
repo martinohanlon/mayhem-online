@@ -53,12 +53,15 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 - **Combat:** bullets and debris hit ships (shield blocks and knocks you back), ship↔ship collision kills both, explosions throw 8 pieces of debris, respawn, lives, last ship standing, **draw** if both die together (B3).
 - Level 1 collision map and platforms; trig from lookup tables (no `Math.sin` at step time).
 - Wrapping rule implemented once for ships/bullets/debris, active only on maps flagged `wrapx` (B4/B5; level 1 doesn't wrap).
-- Bugs fixed per DESIGN.md Appendix A: B1 (shield knock-back is a float), B3 (draw), B6 (landing window in degrees).
+- **Powerups** (5 types: max fuel, slow shield, back shot, triple shot, thrust): a dying ship may drop one after 49 ticks; it stays 150 ticks; whoever touches it holds it for 1500 ticks. Configurable in the panel (all on/off, each type, timings). Type is chosen by a seeded PRNG kept in the world.
+- **All 6 levels**, with the level 1 warp zone (the two gaps at the top and bottom of the maze). Levels 5 and 6 wrap left/right (ships, bullets, debris; the view wraps too). Pick a level with **[** / **]**, the panel, or `?level=N`. Level 6 uses its separate collision bitmap.
+- **Sound** (the original six effects): thrust, shield and refuel loops per ship; shoot, rebound and explosion one-shots. Derived from ship state each tick, so the core stays pure. **F9** mutes; volume is in the panel. Audio starts after your first key press (browser rule).
+- Bugs fixed per DESIGN.md Appendix A: B1 (shield knock-back is a float), B3 (draw), B6 (landing window in degrees), B9 (powerup bounds), B10 (back shot).
 - Simple bots (`packages/core/src/bot.ts`) — deterministic (no randomness; the hunter's path planning is cached in a small per-bot state), so matches are reproducible and testable.
 
 ## Not yet done
 
-Powerups (and B9/B10), level 1 warp zone, levels 2–6, gamepad input, better bots, audio, touch controls, networking, minimap, menus. (DCA turrets are deliberately out of v1.)
+Gamepad input, better bots, touch controls, networking, minimap, menus. (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
@@ -71,6 +74,9 @@ Powerups (and B9/B10), level 1 warp zone, levels 2–6, gamepad input, better bo
 - **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
 - **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.
 - **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering.
+- **Levels** — all 6 levels and the level 1 warp zone; wrapping view for levels 5–6; per-level tests (every platform is a safe spawn).
+- **Sound** — original effects via Web Audio, mute and volume. The original's refuel pitch rise never actually worked; it is off by default (panel: refuel pitch step).
+- **Powerups** — drop, pickup, five effects, HUD icon, panel config, tests; B9 and B10 fixed. Bots ignore them for now.
 - **Combat** — debris, bullet/debris hits with shields, ship↔ship collision, lives/game over/draw, 2-ship client, simple turret/hunter bots.
 
 ## Contributing / credits

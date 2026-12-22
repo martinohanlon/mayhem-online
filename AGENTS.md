@@ -57,8 +57,8 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
 
 ## Status and next steps
 
-Done: spike 1 (physics, landing, fuel, shield), debris, bullets, ship↔ship collisions, hunter/turret bots, split-screen, debug panel with tunables.
+Done: spike 1 (physics, landing, fuel, shield), debris, bullets, ship↔ship collisions, hunter/turret bots, split-screen, debug panel with tunables, powerups (5 types, configurable via tunables), sound effects, all 6 levels with the level 1 warp zone and wrapping view for levels 5–6.
 
-Not yet: powerups (5 types, including the B9 and B10 fixes), level 1 warp zone, levels 2–6 (5–6 wrap; 6 has a separate collision bitmap), gamepad, audio, touch controls, menus, networking, original-vs-fixed toggles and golden-trace tests (DESIGN §7/§12).
+Not yet: game modes as the original, gamepad, bot pass (bots ignore powerups and warps), original-vs-fixed toggles and golden-trace tests (DESIGN §7/§12), the game menu, networking, touch controls. See [BUILD_PLAN.md](BUILD_PLAN.md) for the order; Martin picks commit points.
 
 Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record the answer in DESIGN.md §10.

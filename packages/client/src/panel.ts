@@ -1,13 +1,14 @@
 import type { Tunables } from "@mayhem/core";
+import { sound } from "./audio";
 
 export type Controller = "human" | "turret" | "hunter";
-export interface Setup { count: number; controllers: Controller[]; spawns: number[] }
+export interface Setup { count: number; controllers: Controller[]; spawns: number[]; level: number }
 interface View { w: number; h: number; scale: number }
 
 /** Live panel: match setup + every feel-relevant tunable. "Reset to original" restores the C++ values. */
 export function buildPanel(
   root: HTMLElement, t: Tunables, original: Readonly<Tunables>, view: View, onView: () => void, onRestart: () => void,
-  setup: Setup, maxShips: number,
+  setup: Setup, maxShips: number, onSound: () => void, levelNames: string[],
 ): { refresh: () => void } {
   root.innerHTML = "<b>Mayhem</b> (Tab hides) ";
   const reset = document.createElement("button");
@@ -42,6 +43,11 @@ export function buildPanel(
     refreshers.push(() => { sel.value = setup.controllers[i]; sel.disabled = i >= setup.count; });
     row(`P${i + 1}`, sel);
   }
+  const lsel = document.createElement("select");
+  levelNames.forEach((n, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = n; lsel.appendChild(o); });
+  lsel.onchange = () => { setup.level = Number(lsel.value); onRestart(); };
+  refreshers.push(() => { lsel.value = String(setup.level); });
+  row("level ( [ and ] keys )", lsel);
   const sp = document.createElement("input");
   sp.type = "text"; sp.style.width = "80px";
   sp.onchange = () => { const v = sp.value.split(",").map((x) => parseInt(x, 10)); if (v.every((n) => n >= 0 && n < 10)) { setup.spawns = v; onRestart(); } };
@@ -52,6 +58,11 @@ export function buildPanel(
   add("view width", () => view.w, (v) => { view.w = v as number; onView(); }, "10");
   add("view height", () => view.h, (v) => { view.h = v as number; onView(); }, "10");
   add("scale (0=auto)", () => view.scale, (v) => { view.scale = v as number; onView(); }, "0.25");
+
+  h("Sound (client only)  F9 mutes");
+  add("muted", () => sound.muted, (v) => { sound.muted = v as boolean; onSound(); });
+  add("volume (0-1)", () => sound.volume, (v) => { sound.volume = Math.max(0, Math.min(1, v as number)); onSound(); }, "0.05");
+  add("refuel pitch step", () => sound.refuelPitchStep, (v) => { sound.refuelPitchStep = v as number; }, "0.001");
 
   h("Sim tunables");
   for (const k of Object.keys(original) as Array<keyof Tunables>) {

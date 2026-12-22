@@ -1,4 +1,5 @@
 import { Input } from "./input";
+import { PU, Powerup, applyOptionEffects, createPowerup, powerupStep } from "./powerup";
 import { LevelData, Platform, isSolid } from "./level";
 import { SHIP_SIZE, ShipMasks } from "./mask";
 import { cosDeg, sinDeg } from "./tables";
@@ -26,6 +27,8 @@ export interface Ship {
   fire: boolean; fireDelay: boolean;
   explode: boolean; explodeTick: number;
   lives: number;
+  /** held powerup (PU.*), ticks left, and whether this death has already dropped one */
+  option: number; optionTicks: number; powerupDropped: boolean;
   /** true once the ship has run out of lives (stays dead). */
   out: boolean;
   bullets: Bullet[];
@@ -45,6 +48,9 @@ export interface World {
   over: boolean;
   winner: number;
   overTick: number;
+  /** the (single) powerup on the map, and the seeded PRNG state that picks its type */
+  powerup: Powerup;
+  rng: number;
 }
 
 const MAX_BULLET_POOL = 50;
@@ -63,6 +69,7 @@ export function spawnShip(ship: Ship, p: Platform, t: Tunables): void {
   ship.fire = false; ship.fireDelay = false;
   ship.landed = true; ship.rebound = false; ship.refueling = false;
   ship.angle = 0; ship.anglePrecise = 0;
+  ship.option = PU.NONE; ship.optionTicks = 0; ship.powerupDropped = false;
 }
 
 export function createShip(level: LevelData, platformIndex: number, t: Tunables, lives = t.startLives): Ship {
@@ -75,11 +82,11 @@ export function createShip(level: LevelData, platformIndex: number, t: Tunables,
 }
 
 export function createWorld(
-  level: LevelData, masks: ShipMasks[], tunables: Tunables, shipCount: number, spawns?: number[],
+  level: LevelData, masks: ShipMasks[], tunables: Tunables, shipCount: number, spawns?: number[], seed = 1,
 ): World {
   const sp = Array.from({ length: shipCount }, (_, i) => spawns?.[i] ?? i);
   const ships: Ship[] = sp.map((p) => createShip(level, p, tunables));
-  return { tick: 0, level, masks, tunables, ships, spawns: sp, over: false, winner: -1, overTick: 0 };
+  return { tick: 0, level, masks, tunables, ships, spawns: sp, over: false, winner: -1, overTick: 0, powerup: createPowerup(), rng: seed | 0 };
 }
 
 /** Advance the world by exactly one 40 Hz tick. Mutates `w`. */
@@ -87,6 +94,7 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   const t = w.tunables;
   const ships = w.ships;
 
+  for (const s of ships) applyOptionEffects(s, t);
   for (let i = 0; i < ships.length; i++) handleCommand(ships[i], inputs[i] | 0, t);
   for (const s of ships) physics(s, w);
   for (const s of ships) fuelShield(s, t);
@@ -96,6 +104,8 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   for (const s of ships) { initShot(s, t); plotShots(s, w); }
   for (const s of ships) explosionStep(s, w);
   for (const s of ships) debrisStep(s, w);
+  powerupStep(w);
+  for (const s of ships) warpShip(s, w.level);
   for (const s of ships) wrapShip(s, w.level);
 
   if (!w.over && ships.length >= 2) {
@@ -309,18 +319,31 @@ function terrainCollision(s: Ship, w: World, idx: number): boolean {
 }
 
 // ---- player_view.cpp init_tir / plot_tir ------------------------------------
-function initShot(s: Ship, t: Tunables): void {
-  if (!(s.fire && s.fireDelay)) return;
+/** One bullet from the muzzle at `angle`; false if the pool is empty. */
+function fireBullet(s: Ship, angle: number, t: Tunables, inheritVelocity: boolean): boolean {
   const b = s.bullets.find((q) => q.free);
-  if (!b) return;
+  if (!b) return false;
   const cx = s.x + 15, cy = s.y + 16;
-  const sn = sinDeg(s.angle), cs = cosDeg(s.angle);
+  const sn = sinDeg(angle), cs = cosDeg(angle);
   b.x = cx + Math.trunc(t.muzzleDistance * sn);
   b.y = cy + Math.trunc(t.muzzleDistance * -cs);
   b.px = b.x; b.py = b.y;
-  b.dx = t.bulletSpeed * sn + s.vx / t.bulletInheritDiv;
-  b.dy = t.bulletSpeed * -cs + s.vy / t.bulletInheritDiv;
+  b.dx = t.bulletSpeed * sn + (inheritVelocity ? s.vx / t.bulletInheritDiv : 0);
+  b.dy = t.bulletSpeed * -cs + (inheritVelocity ? s.vy / t.bulletInheritDiv : 0);
   b.free = false;
+  return true;
+}
+
+function initShot(s: Ship, t: Tunables): void {
+  if (!(s.fire && s.fireDelay)) return;
+  fireBullet(s, s.angle, t, true);
+  if (s.option === PU.TRIPLE_SHOT) {
+    fireBullet(s, s.angle - t.tripleSpreadDeg, t, true);
+    fireBullet(s, s.angle + t.tripleSpreadDeg, t, true);
+  }
+  // B10 (ruled: fix): the back shot is the exact mirror of the centre bullet about the muzzle pivot,
+  // fires even when the triple shot ran out of bullets, and (tunable) inherits ship velocity.
+  if (s.option === PU.BACK_SHOT) fireBullet(s, s.angle + 180, t, t.backShotInherit);
 }
 
 function pointHitsWall(l: LevelData, x: number, y: number): boolean {
@@ -336,6 +359,18 @@ function wrapPoint(o: { x: number; px: number }, l: LevelData): void {
   else if (o.x > l.edge.rightx) { o.x = l.edge.leftx; o.px = l.edge.leftx; }
 }
 const wrapShip = (s: Ship, l: LevelData) => wrapPoint(s, l);
+
+/** Level 1's warp zone (warp_zone() in the original): ships entering a box reappear at the other end. */
+function warpShip(s: Ship, l: LevelData): void {
+  for (const wp of l.warps) {
+    const f = wp.from;
+    if ((f.xmin === undefined || s.x >= f.xmin) && (f.xmax === undefined || s.x <= f.xmax) &&
+        (f.ymin === undefined || s.y >= f.ymin) && (f.ymax === undefined || s.y <= f.ymax)) {
+      s.x = wp.to.x; s.px = wp.to.x; s.y = wp.to.y; s.py = wp.to.y;
+      return; // one warp per tick (the original's second box starts below its first exit)
+    }
+  }
+}
 
 function plotShots(s: Ship, w: World): void {
   for (const b of s.bullets) {

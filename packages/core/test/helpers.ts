@@ -5,9 +5,9 @@ import { buildShipMasks, createTunables, createWorld, decodeBaseMask, parseLevel
 
 const assets = join(dirname(fileURLToPath(import.meta.url)), "../../client/public/assets");
 
-export function loadWorld(ships = 1, spawns?: number[]): World {
-  const json = JSON.parse(readFileSync(join(assets, "level1/level.json"), "utf8"));
-  const bin = new Uint8Array(readFileSync(join(assets, "level1/collision.bin")));
+export function loadWorld(ships = 1, spawns?: number[], levelNo = 1): World {
+  const json = JSON.parse(readFileSync(join(assets, `level${levelNo}/level.json`), "utf8"));
+  const bin = new Uint8Array(readFileSync(join(assets, `level${levelNo}/collision.bin`)));
   const shipJson = JSON.parse(readFileSync(join(assets, "ships/ships.json"), "utf8"));
   const t = createTunables();
   const masks = [];
