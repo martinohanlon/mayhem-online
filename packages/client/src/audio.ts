@@ -10,7 +10,7 @@ const FILES = { thrust: "thrust.wav", shield: "shield.wav", refuel: "refuel.wav"
 type Name = keyof typeof FILES;
 const LOOPS: Name[] = ["thrust", "shield", "refuel"];
 
-interface Loop { src: AudioBufferSourceNode | null; ticks: number }
+interface Loop { src: AudioBufferSourceNode | null; ticks: number; off: number }
 
 export const sound = {
   muted: false,
@@ -18,6 +18,9 @@ export const sound = {
   /** The original tried to raise the refuel loop's pitch by 0.005 per tick but the call hit an unused
    *  instance, so it never actually changed. 0 = as it sounded; try ~0.005 for the intended "twist". */
   refuelPitchStep: 0,
+  /** A loop keeps playing through gaps shorter than this many ticks (1 tick = 25 ms). Bots flick thrust and shield
+   *  on and off every few ticks; restarting the sample each time sounds like a stutter. 0 = follow the state exactly. */
+  loopHoldTicks: 6,
 };
 
 export class Sfx {
@@ -77,13 +80,14 @@ export class Sfx {
   }
 
   private setLoop(l: Loop, n: Name, on: boolean): void {
+    if (on) l.off = 0;
     if (on && !l.src) {
       const b = this.buf[n];
       if (!this.ctx || !this.master || !b) return;
       const s = this.ctx.createBufferSource();
       s.buffer = b; s.loop = true; s.connect(this.master); s.start();
       l.src = s; l.ticks = 0;
-    } else if (!on && l.src) {
+    } else if (!on && l.src && ++l.off > sound.loopHoldTicks) {
       try { l.src.stop(); } catch { /* already stopped */ }
       l.src.disconnect(); l.src = null; l.ticks = 0;
     } else if (on && l.src && n === "refuel" && sound.refuelPitchStep) {
@@ -93,14 +97,14 @@ export class Sfx {
   }
 
   stopAll(): void {
-    for (const ship of this.loops) for (const n of LOOPS) this.setLoop(ship[n], n, false);
+    for (const ship of this.loops) for (const n of LOOPS) { ship[n].off = Infinity; this.setLoop(ship[n], n, false); }
     this.loops = [];
   }
 
   /** Call once after every sim tick. */
   onTick(w: World): void {
     if (!this.ctx || !this.ready || this.paused) return;
-    while (this.loops.length < w.ships.length) this.loops.push({ thrust: { src: null, ticks: 0 }, shield: { src: null, ticks: 0 }, refuel: { src: null, ticks: 0 } });
+    while (this.loops.length < w.ships.length) this.loops.push({ thrust: { src: null, ticks: 0, off: 0 }, shield: { src: null, ticks: 0, off: 0 }, refuel: { src: null, ticks: 0, off: 0 } });
     for (let i = 0; i < w.ships.length; i++) {
       const s = w.ships[i], l = this.loops[i];
       this.setLoop(l.thrust, "thrust", s.thrust > 0);

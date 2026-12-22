@@ -97,6 +97,15 @@ describe("game over (B3: draw)", () => {
   });
 });
 
+describe("bot navigation", () => {
+  it("level 2: a hunter on the bottom-left pad climbs out of the base toward an idle enemy", () => {
+    const w = loadWorld(2, undefined, 2); const bot = createBot("hunter");
+    let best = 1e9;
+    for (let i = 0; i < 2500; i++) { step(w, [0, botInput(w, 1, bot)]); best = Math.min(best, w.ships[1].y); }
+    expect(best).toBeLessThan(500); // the pad is at y~1087
+  });
+});
+
 describe("bots", () => {
   it("bots in sight of each other shoot, hit, and the match is deterministic", () => {
     const run = () => {

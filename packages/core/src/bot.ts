@@ -288,7 +288,9 @@ export function botInput(w: World, me: number, bot: BotState | BotMode = "turret
     const rx = o.x + 16 - cx, ry = o.y + 16 - cy, d = Math.hypot(rx, ry);
     if (d < 220 && d > 0 && (rx * nx + ry * ny) / d > 0.6) noseAtShip = true;
   }
-  if (!landedWait && !noseAtShip && s.fuel > 0 && s.vy > dvy && (tilt <= 50 || s.vy > 1.5)) input |= Input.THRUST;
+  // Falling with the enemy ahead (e.g. above the bot): braking beats crashing, so thrust anyway.
+  const fallingBlind = noseAtShip && s.vy > 0.6 && edist > 90;
+  if (!landedWait && (!noseAtShip || fallingBlind) && s.fuel > 0 && s.vy > dvy && (tilt <= 50 || s.vy > 1.5)) input |= Input.THRUST;
   if (s.landed && !needFuel && s.fuel > 0) input |= Input.THRUST; // take off
   return input;
 }

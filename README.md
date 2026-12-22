@@ -4,7 +4,7 @@ A rebuild of **Mayhem 2** (the classic Amiga 2–4 player gravity-flight shooter
 
 Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [DESIGN.md](DESIGN.md).
 
-**Status: early prototype — 2 ships (human and/or simple bots) fighting on level 1, playable in the browser.** Not yet a full game.
+**Status: playable prototype — 2–4 ships (humans and/or simple bots) on all 6 levels, started from a game menu, in the browser.** Not yet the complete game.
 
 ## Run it
 
@@ -61,7 +61,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Gamepad input, better bots, touch controls, networking, minimap, menus. (DCA turrets are deliberately out of v1.)
+Gamepad input, better bots, touch controls, networking. (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
@@ -74,8 +74,9 @@ Gamepad input, better bots, touch controls, networking, minimap, menus. (DCA tur
 - **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
 - **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.
 - **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering.
+- **Menu and match flow** — data-driven game menu (`menu.ts`: players, per-player controller, level, lives, wall collision, sound), Esc opens it in a match, game-over panel with lives left and a wins tally, Enter/R rematch. The dev panel moved to Tab.
 - **Levels** — all 6 levels and the level 1 warp zone; wrapping view for levels 5–6; per-level tests (every platform is a safe spawn).
-- **Sound** — original effects via Web Audio, mute and volume. The original's refuel pitch rise never actually worked; it is off by default (panel: refuel pitch step).
+- **Sound** — original effects via Web Audio, mute and volume; loops ride through gaps under 6 ticks (panel: loop hold) so bots that flick their thrust do not make the sound stutter. The original's refuel pitch rise never actually worked; it is off by default (panel: refuel pitch step).
 - **Powerups** — drop, pickup, five effects, HUD icon, panel config, tests; B9 and B10 fixed. Bots ignore them for now.
 - **Combat** — debris, bullet/debris hits with shields, ship↔ship collision, lives/game over/draw, 2-ship client, simple turret/hunter bots.
 

@@ -13,14 +13,14 @@ Goal: the original's whole single-screen game is playable. This is also the test
 | # | Item | Size | Notes |
 |---|------|------|-------|
 | 1.1 | Powerups (5 types) — **done, play-tested** | M | Include the B9 (bounds) and B10 (back-shot) fixes. Needs the original's spawn rules from `../mayhem`. Powerups will be **configurable from the menu** later (on/off, which types, frequency), so build them behind a config object, not hard-coded. |
-| 1.2 | **Sound effects** — **done, play-tested** | M | Port the original's six sounds (`assets/default/sfx_*.WAV`: boom, shoot, rebound, and the thrust, shield and refuel loops) through Web Audio. They are small 16-bit mono WAVs that every browser decodes, so the pipeline copies them as-is. Sound is derived from ship state each tick, as the original does (the core stays pure); the client plays it. Per-ship loops start and stop with state; sounds from other ships are attenuated. Mute and volume live in the menu (1.9). Browser autoplay rules need a first-tap unlock. |
+| 1.2 | **Sound effects** — **done, play-tested** | M | Port the original's six sounds (`assets/default/sfx_*.WAV`: boom, shoot, rebound, and the thrust, shield and refuel loops) through Web Audio. They are small 16-bit mono WAVs that every browser decodes, so the pipeline copies them as-is. Sound is derived from ship state each tick, as the original does (the core stays pure); the client plays it. Per-ship loops start and stop with state; sounds from other ships are attenuated. Mute and volume live in the menu (1.6). Browser autoplay rules need a first-tap unlock. |
 | 1.3 | Level 1 warp zone — **done, play-tested** | S | Warps are already listed in `level.json` but unimplemented. |
 | 1.4 | Levels 2–6 via the asset pipeline — **done, play-tested** | M | Extend `convert_assets.py`. Levels 5–6 wrap (`wrapx`); level 6 has a separate collision bitmap. |
-| 1.5 | Game modes as the original | M | Confirm the list from the legacy code (lives, score, last standing). Match end and restart flow. |
-| 1.6 | Gamepad input | S | Per-player mapping on top of the four keysets. |
-| 1.7 | Bot pass | M | Tune by feel; difficulty levels; per-level behaviour (wrap, warps, powerups). |
-| 1.8 | Original-vs-fixed toggles + golden traces | M | DESIGN §7/§12. Locks the physics against regressions before netcode. |
-| 1.9 | **Game menu**, built to grow | M | Start screen: players/bots, controllers, level, mode, start. Data-driven (a list of screens/entries registered by feature) so later milestones add Online, Settings, etc. without rewrites. Replaces the debug panel as the normal way to start a match; the panel stays as a dev tool. |
+| 1.5 | Game modes as the original — **built, awaiting play-test** | M | The legacy code has exactly: lives (0–19; 0 = one life), wall collision on/off, and DCA (out of v1). Last ship standing wins; simultaneous finish is a draw (B3). Score is never used. Added: game-over panel with lives left and a wins tally, Enter/R rematch, Esc back to the menu (the original returned to its menu after 2 s on its own). |
+| 1.6 | **Game menu**, built to grow — **built, awaiting play-test** | M | Start screen: players/bots, controllers, level, mode, start. Data-driven (a list of screens/entries registered by feature) so later milestones add Online, Settings, etc. without rewrites. Replaces the debug panel as the normal way to start a match; the panel stays as a dev tool (Tab). Built as `menu.ts` (screens of entries; `addScreen` / `addEntry`), so gamepad, online and settings register their own entries. |
+| 1.7 | Gamepad input | S | Per-player mapping on top of the four keysets. |
+| 1.8 | Bot pass | M | Tune by feel; difficulty levels; per-level behaviour (wrap, warps, powerups). |
+| 1.9 | Original-vs-fixed toggles + golden traces | M | DESIGN §7/§12. Locks the physics against regressions before netcode. |
 
 Gate: Martin plays all 6 levels locally with 2–4 players and bots, started from the menu; feel matches the original except the agreed fixes.
 
@@ -65,7 +65,7 @@ Gate: Martin plays a full bot match on a phone.
 
 ## Milestone 5 — Polish and launch (non-commercial)
 
-- 5.1 Extend the menu (from 1.9) with lobby, settings, name entry. (M)
+- 5.1 Extend the menu (from 1.6) with lobby, settings, name entry. (M)
 - 5.2 Music and new OSS sound assets to replace the originals where wanted; visual refresh of art, with Lee. (L)
 - 5.3 Reconnect/rejoin; spectators (the snapshot stream already serves them). (M)
 - 5.4 Day-2 features, only if wanted: matchmaking, leaderboards, chat/emotes. (L)
@@ -93,6 +93,6 @@ Gate: Martin plays a full bot match on a phone.
 ## Decisions on this plan (Martin)
 
 1. **Online (M3) before mobile (M4).** Keep the order.
-2. **All 6 levels in M1**, plus a game menu that adapts as the game develops (item 1.9).
-3. **Gamepad stays in M1** (item 1.6).
+2. **All 6 levels in M1**, plus a game menu that adapts as the game develops (item 1.6).
+3. **Gamepad stays in M1** (item 1.7).
 4. **No dates.** It's for fun; it's ready when it's ready. Milestone gates are the only checkpoints.

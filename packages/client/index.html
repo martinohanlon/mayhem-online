@@ -13,13 +13,24 @@
     #panel input[type=number] { width: 80px; background: #222; color: #eee; border: 1px solid #444; }
     #panel h4 { margin: 8px 0 2px; color: #8cf; }
     #panel button { margin: 2px 2px 2px 0; }
+    #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000d; z-index: 10; }
+    #menu.hidden { display: none; }
+    #menu .box { width: min(420px, 92vw); font-size: 16px; }
+    #menu h2 { text-align: center; color: #8cf; letter-spacing: 3px; margin: 0 0 14px; }
+    #menu .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border: 1px solid transparent; cursor: pointer; user-select: none; }
+    #menu .row.sel { border-color: #8cf; background: #123; color: #fff; }
+    #menu .row.dis { opacity: .4; cursor: default; }
+    #menu .row.note { cursor: default; font-size: 13px; color: #aaa; padding: 3px 12px; }
+    #menu .val { color: #fd3; }
+    #menu .hint { margin-top: 14px; text-align: center; font-size: 11px; color: #777; }
     #help { position: fixed; left: 8px; bottom: 8px; background: #000a; padding: 4px 8px; }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
-  <div id="panel"></div>
-  <div id="help">Keys: P1 Z X C V G · P2 arrows+Space · P3 B N , M L · P4 Y U O I 0 (a lone human can use any set) · 1-4 cycle human/turret/hunter · +/- players · R restart · P pause · \ step · T slow-mo · [ ] level · F9 mute · Tab panel</div>
+  <div id="panel" class="hidden"></div>
+  <div id="menu" class="hidden"></div>
+  <div id="help">Keys: P1 Z X C V G · P2 arrows+Space · P3 B N , M L · P4 Y U O I 0 (a lone human can use any set) · 1-4 cycle human/turret/hunter · +/- players · Esc menu · R restart · P pause · \ step · T slow-mo · [ ] level · F9 mute · Tab panel</div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -62,6 +62,7 @@ export function buildPanel(
   h("Sound (client only)  F9 mutes");
   add("muted", () => sound.muted, (v) => { sound.muted = v as boolean; onSound(); });
   add("volume (0-1)", () => sound.volume, (v) => { sound.volume = Math.max(0, Math.min(1, v as number)); onSound(); }, "0.05");
+  add("loop hold (ticks)", () => sound.loopHoldTicks, (v) => { sound.loopHoldTicks = Math.max(0, Math.round(v as number)); }, "1");
   add("refuel pitch step", () => sound.refuelPitchStep, (v) => { sound.refuelPitchStep = v as number; }, "0.001");
 
   h("Sim tunables");

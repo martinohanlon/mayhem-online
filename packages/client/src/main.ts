@@ -3,6 +3,7 @@ import {
   createTunables, createWorld, decodeBaseMask, parseLevel, step,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
+import { Menu } from "./menu";
 import { Controller, Setup, buildPanel } from "./panel";
 
 const TICK = 1 / 40; // the sim's fixed step: the original's 0.025 s time base
@@ -118,6 +119,8 @@ async function main() {
   const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c); });
   let panel: { refresh: () => void };
   let loadingLevel = false;
+  let counted = false; // this match's result has been added to the wins tally
+  const wins = [0, 0, 0, 0]; // wins this session (reset when a match is started from the menu)
   const restart = () => {
     if (setup.level !== levelIdx) { // switch level: load it, then restart on it
       if (!loadingLevel) {
@@ -129,7 +132,7 @@ async function main() {
     }
     setup.spawns = Array.from({ length: setup.count }, (_, i) => (Number.isInteger(setup.spawns[i]) ? setup.spawns[i] : i));
     world = createWorld(lv.data, makeMasks(), tunables, setup.count, setup.spawns);
-    sfx.stopAll(); resetBots(); prev = snap(); resize(); panel?.refresh();
+    sfx.stopAll(); resetBots(); counted = false; prev = snap(); resize(); panel?.refresh();
   };
   const cycleController = (i: number) => {
     const order: Controller[] = ["human", "turret", "hunter"];
@@ -139,6 +142,9 @@ async function main() {
   addEventListener("keydown", (e) => {
     const gameKey = e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter";
     sfx.unlock(); // browsers allow audio only after a user gesture
+    if (menu.visible) { menu.key(e.code); e.preventDefault(); return; }
+    if (e.code === "Escape") { openMenu(); e.preventDefault(); return; }
+    if (world.over && world.overTick > 40 && (e.code === "Enter" || e.code === "NumpadEnter")) { restart(); e.preventDefault(); return; }
     if (e.repeat) { if (gameKey) e.preventDefault(); return; }
     if (e.code === "Tab") { document.getElementById("panel")!.classList.toggle("hidden"); e.preventDefault(); return; }
     if (e.code === "KeyR") restart();
@@ -176,6 +182,52 @@ async function main() {
 
   panel = buildPanel(document.getElementById("panel")!, tunables, ORIGINAL_TUNABLES, view, resize, restart, setup, MAX_SHIPS, () => sfx.applyVolume(), levelNames);
 
+  // --- game menu (data-driven; see menu.ts) ---
+  const CONTROLLERS: Array<{ id: Controller; label: string }> = [
+    { id: "human", label: "Human (keyboard)" }, { id: "hunter", label: "Bot - hunter" }, { id: "turret", label: "Bot - turret" },
+  ];
+  const menu = new Menu(document.getElementById("menu")!);
+  let dirty = false; // menu choices differ from the running match
+  let started = false; // a match exists to resume
+  const touch = () => { dirty = true; };
+  const openMenu = () => { state.paused = true; sfx.setPaused(true); menu.show("main"); };
+  const startMatch = () => {
+    for (let i = 0; i < wins.length; i++) wins[i] = 0;
+    dirty = false; started = true; menu.hide(); state.paused = false; sfx.setPaused(false); restart();
+  };
+  menu.onEscape = () => { if (started && !dirty) { menu.hide(); state.paused = false; sfx.setPaused(false); } };
+  menu.addScreen({ id: "main", title: "MAYHEM ONLINE", entries: [
+    { kind: "action", label: "Start match", run: startMatch },
+    { kind: "action", label: "Resume", run: () => { menu.hide(); state.paused = false; sfx.setPaused(false); }, hidden: () => !started || dirty },
+    { kind: "choice", label: "Players", options: () => ["2", "3", "4"], get: () => setup.count - 2, set: (i) => { setup.count = i + 2; touch(); } },
+    ...Array.from({ length: MAX_SHIPS }, (_, p): import("./menu").Entry => ({
+      kind: "choice", label: `Player ${p + 1}`, options: () => CONTROLLERS.map((c) => c.label),
+      get: () => CONTROLLERS.findIndex((c) => c.id === setup.controllers[p]),
+      set: (i) => { setup.controllers[p] = CONTROLLERS[i].id; touch(); }, hidden: () => p >= setup.count,
+    })),
+    { kind: "choice", label: "Level", options: () => levelNames, get: () => setup.level, set: (i) => { setup.level = i; touch(); } },
+    { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => tunables.startLives,
+      set: (i) => { tunables.startLives = i; touch(); } },
+    { kind: "choice", label: "Wall collision", options: () => ["no - bounce off", "yes - crash"], get: () => (tunables.wallCollision ? 1 : 0),
+      set: (i) => { tunables.wallCollision = i === 1; touch(); } },
+    { kind: "screen", label: "Settings", screen: "settings" },
+    { kind: "screen", label: "Controls", screen: "controls" },
+  ] });
+  menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
+    { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
+    { kind: "choice", label: "Volume", options: () => Array.from({ length: 11 }, (_, i) => String(i * 10) + "%"), get: () => Math.round(sound.volume * 10),
+      set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },
+  ] });
+  menu.addScreen({ id: "controls", title: "CONTROLS", entries: [
+    { kind: "text", label: "P1  Z X C V G   (left right thrust shield fire)" },
+    { kind: "text", label: "P2  arrows + Space" },
+    { kind: "text", label: "P3  B N , M L" },
+    { kind: "text", label: "P4  Y U O I 0" },
+    { kind: "text", label: "A lone human can use any set." },
+    { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel" },
+  ] });
+  // a match started from a URL (?level= or ?players=) skips the menu: handy for testing
+  if (q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
   // --- fixed-timestep loop with render interpolation ---
   const snap = () => world.ships.map((s) => ({ px: s.px, py: s.py }));
   let prev = snap();
@@ -189,6 +241,7 @@ async function main() {
     let n = 0;
     const doTick = () => { prev = snap(); step(world, sampleInputs()); sfx.onTick(world); ticksThisSec++; };
     while (acc >= TICK && n < 8) { doTick(); acc -= TICK; n++; }
+    if (world.over && !counted) { counted = true; if (world.winner >= 0) wins[world.winner]++; }
     if (n === 8) acc = 0;
     if (state.stepOnce) { doTick(); state.stepOnce = false; }
     if (now - tpsT >= 1000) { tps = ticksThisSec; ticksThisSec = 0; tpsT = now; }
@@ -303,10 +356,17 @@ async function main() {
     const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
     ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
     if (world.over) {
-      ctx.fillStyle = "#f44"; ctx.font = "12px monospace";
+      ctx.fillStyle = "#000b"; ctx.fillRect(layout.W / 2 - 100, 8, 200, 56 + world.ships.length * 10);
+      ctx.fillStyle = "#f44"; ctx.font = "12px monospace"; ctx.textAlign = "center";
       const msg = world.winner < 0 ? "Game over. Draw!" : `Game over. Player ${world.winner + 1} wins!`;
-      ctx.fillText(msg, layout.W / 2 - 70, 24);
-      ctx.font = "8px monospace"; ctx.fillText("press R to restart", layout.W / 2 - 40, 38);
+      ctx.fillText(msg, layout.W / 2, 24);
+      ctx.font = "8px monospace"; ctx.fillStyle = "#ccc";
+      ctx.fillText("Enter / R: rematch    Esc: menu", layout.W / 2, 38);
+      world.ships.forEach((s, i) => {
+        ctx.fillStyle = SHIP_COLORS[i];
+        ctx.fillText(`P${i + 1}  lives left ${Math.max(0, s.lives)}   wins ${wins[i]}`, layout.W / 2, 52 + i * 10);
+      });
+      ctx.textAlign = "left";
     }
   }
 
