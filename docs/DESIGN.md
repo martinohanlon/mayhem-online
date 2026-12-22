@@ -196,7 +196,7 @@ Reconnect/rejoin, spectators (snapshot stream is already the protocol), replays 
 
 ```
 mayhem-online/
-  DESIGN.md
+  docs/DESIGN.md
   packages/
     core/        # pure sim, level data types, tests (no DOM, no Node APIs)
     assets-tool/ # legacy BMP/WAV -> PNG/OGG/JSON converter

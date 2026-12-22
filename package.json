@@ -2,11 +2,12 @@
   "name": "mayhem-online",
   "private": true,
   "version": "0.0.1",
+  "packageManager": "pnpm@10.33.2",
   "scripts": {
     "dev": "pnpm --filter @mayhem/client dev",
     "build": "pnpm --filter @mayhem/client build",
-    "test": "pnpm --filter @mayhem/core test",
-    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/client --noEmit",
+    "test": "pnpm --filter @mayhem/core --filter @mayhem/shared test",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/shared --noEmit && tsc -p packages/client --noEmit",
     "convert-assets": "python tools/convert_assets.py"
   },
   "devDependencies": {

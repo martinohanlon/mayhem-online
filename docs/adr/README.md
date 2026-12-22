@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+Short, numbered records of decisions that are hard to reverse. Format and rules: [0001](0001-record-architecture-decisions.md). Copy [0000-template.md](0000-template.md) for a new one, use the next free number, and add it to the index below.
+
+Accepted ADRs are **immutable** except for the Status line. To change a decision, write a new ADR and mark the old one `Superseded by NNNN`.
+
+Not every choice needs an ADR: feel and tuning live in tunables and play-testing.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions as ADRs | Accepted |
+| [0002](0002-typescript-pnpm-vite-canvas2d.md) | Stack: TypeScript, pnpm workspace, Vite, Vitest, Canvas2D | Accepted |
+| [0003](0003-fixed-step-deterministic-core.md) | Fixed 40 Hz deterministic simulation in a pure core package | Accepted |
+| [0004](0004-snapshot-and-replay-as-determinism-contract.md) | Snapshot/restore and input-log replay with golden logs as the determinism contract | Accepted |
+| [0005](0005-non-commercial-open-source.md) | Non-commercial release, open-source assets only | Accepted |
+| [0006](0006-platforms-and-player-model.md) | Browser first; mobile is portrait single-player; online starts as anonymous quick play | Accepted |
+| [0007](0007-dca-turrets-out-of-v1.md) | DCA turrets are out of v1 | Accepted |
+| [0008](0008-original-bug-rulings.md) | Rulings on the original's bugs and quirks | Accepted |
+| [0009](0009-no-original-comparison-harness.md) | Drop the original-vs-fixed toggles and golden traces against the C++ original | Accepted |
+| [0010](0010-bots-obey-human-input-limits.md) | Bots may only produce inputs a human could | Accepted |

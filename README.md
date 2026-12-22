@@ -2,7 +2,7 @@
 
 A rebuild of **Mayhem 2** (the classic Amiga 2–4 player gravity-flight shooter, later ported to the PC by devpack and extended by Martin O'Hanlon and Lee Taylor) for modern platforms: browser first, then mobile and online play.
 
-Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [DESIGN.md](DESIGN.md).
+Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [docs/DESIGN.md](docs/DESIGN.md).
 
 **Status: playable prototype — 2–4 ships (humans and/or simple bots) on all 6 levels, started from a game menu, in the browser.** Not yet the complete game.
 
@@ -41,6 +41,7 @@ The **tunables panel** edits every feel-relevant number live (gravity, friction,
 ```
 packages/core     Pure, deterministic 40 Hz simulation (no DOM/clock/IO). Unit-tested.
 packages/client   Vite + Canvas2D renderer, input, tunables panel.
+packages/shared   Draft wire protocol (input packets, snapshot frames).
 tools/            convert_assets.py — legacy BMP -> PNG/bit-masks/JSON.
 ```
 
@@ -56,7 +57,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 - **Powerups** (5 types: max fuel, slow shield, back shot, triple shot, thrust): a dying ship may drop one after 49 ticks; it stays 150 ticks; whoever touches it holds it for 1500 ticks. Configurable in the panel (all on/off, each type, timings). Type is chosen by a seeded PRNG kept in the world.
 - **All 6 levels**, with the level 1 warp zone (the two gaps at the top and bottom of the maze). Levels 5 and 6 wrap left/right (ships, bullets, debris; the view wraps too). Pick a level with **[** / **]**, the panel, or `?level=N`. Level 6 uses its separate collision bitmap.
 - **Sound** (the original six effects): thrust, shield and refuel loops per ship; shoot, rebound and explosion one-shots. Derived from ship state each tick, so the core stays pure. **F9** mutes; volume is in the panel. Audio starts after your first key press (browser rule).
-- Bugs fixed per DESIGN.md Appendix A: B1 (shield knock-back is a float), B3 (draw), B6 (landing window in degrees), B9 (powerup bounds), B10 (back shot).
+- Bugs fixed per docs/DESIGN.md Appendix A: B1 (shield knock-back is a float), B3 (draw), B6 (landing window in degrees), B9 (powerup bounds), B10 (back shot).
 - Simple bots (`packages/core/src/bot.ts`) — deterministic (no randomness; the hunter's path planning is cached in a small per-bot state), so matches are reproducible and testable.
 
 ## Not yet done
@@ -71,6 +72,7 @@ Gamepad input, better bots, touch controls, networking. (DCA turrets are deliber
 
 ## Progress log
 
+- **M2 core hardening** — world snapshot/restore (bit-exact, ~1-2 KB), input log + replay with checkpoint hashes, golden replays checked in Node and in the browser (`/?selftest`), `packages/shared` with the draft network protocol, core compiled without the DOM lib, CI workflow (not yet run).
 - **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
 - **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.
 - **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering. Bots have three difficulties (menu or `?bots=easy|normal|hard`; Hard is the old bot plus planned refuelling and powerup chasing; Easy reacts slowly in fights, shoots little and crashes while fighting and landing, but flies between fights as well as Hard). Bots are limited to human input rates: thrust and shield are held at least 3 ticks (75 ms) on and off, and bursts are planned around that.

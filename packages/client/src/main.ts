@@ -36,6 +36,7 @@ const KEYS: Array<{ left: string[]; right: string[]; thrust: string[]; shield: s
 interface Rect { x: number; y: number; w: number; h: number }
 
 async function main() {
+  if (new URLSearchParams(location.search).has("selftest")) { await (await import("./selftest")).runSelfTest(); return; }
   const A = "/assets/";
   const [levelsIndex, shipsJson, boom] = await Promise.all([
     load<{ levels: Array<{ id: string; name: string }> }>(A + "levels.json"),

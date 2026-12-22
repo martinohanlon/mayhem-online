@@ -1,13 +1,13 @@
 # AGENTS.md — guide for AI agents working on Mayhem Online
 
-Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player gravity-flight shooter (the legacy C++/Allegro 5 code is in the sibling repo `../mayhem`). Goal: browser first, then mobile and online play. Read [DESIGN.md](DESIGN.md) for architecture and decisions and [README.md](README.md) for status and controls. Update the README progress log as work lands.
+Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player gravity-flight shooter (the legacy C++/Allegro 5 code is in the sibling repo `../mayhem`). Goal: browser first, then mobile and online play. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the system works now, [docs/DESIGN.md](docs/DESIGN.md) for history and decisions and [README.md](README.md) for status and controls. Update the README progress log as work lands.
 
 ## How we work
 
 - **Human in the loop.** Martin play-tests every iteration, especially **feel**. Make a change, say how to try it, and wait for feedback. Do not start big new features unprompted.
 - **Feel first, but obvious bugs get fixed.** Behaviour tunables live in `packages/core/src/tunables.ts`, not as magic numbers. `ORIGINAL_TUNABLES` is frozen; `createTunables()` copies it.
 - **You can't see the canvas.** Verify with tests, typecheck and build, and say plainly when something is unverified visually.
-- **Rulings are recorded** in DESIGN.md §10 and Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
+- **Rulings are recorded** in `docs/adr/` (0008 for the bug rulings) and docs/DESIGN.md Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
 - **Out of scope for v1:** DCA turrets, commercial release. Non-commercial and OSS only.
 - Commit only when asked. Commit messages end with the Co-Authored-By line given by the harness. `mayhem.code-workspace` is the user's file, so leave it alone.
 
@@ -16,7 +16,8 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 ```
 pnpm install
 pnpm dev            # Vite client at http://localhost:5173
-pnpm test           # Vitest, core package
+pnpm test           # Vitest, core + shared
+GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core and client
 pnpm build
 pnpm convert-assets # regenerate packages/client/public/assets from ../mayhem (needs Python + Pillow)
@@ -30,7 +31,10 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
   - `sim.ts` — `createWorld`, `step(world, inputs)`; the world is plain data.
   - `bot.ts` — deterministic bots (`hunter` with BFS pathfinding, `turret`).
   - `level.ts`, `mask.ts`, `tables.ts`, `input.ts`, `tunables.ts`.
+  - `snapshot.ts` — `encodeWorld` / `decodeWorld` / `hashWorld`. **Any new `Ship` or `World` state field must be added to `SHIP_NUMBERS` / `SHIP_FLAGS` / the encoder** (a guard test fails otherwise).
+  - `replay.ts` — `Recorder` and `replayLog` (input log + checkpoint hashes).
   - `test/` — Vitest; `helpers.ts` loads real assets from the client's public folder.
+- `packages/shared` (`@mayhem/shared`) — wire protocol (draft): control messages, input packets, snapshot frames. No sockets.
 - `packages/client` (`@mayhem/client`) — Vite + Canvas2D shell: input, split-screen rendering, debug panel (`panel.ts`), render interpolation.
 - `tools/convert_assets.py` — converts the legacy assets into `packages/client/public/assets/` (committed).
 
@@ -63,6 +67,6 @@ Bot rule (Martin): bots must only produce inputs a human could, e.g. no pressing
 
 Bot skills live in `SKILLS` in `bot.ts` (easy/normal/hard, tuned by feel in the dev panel); every skill must keep the human-rate rule.
 
-Not yet: gamepad, networking, touch controls. See [BUILD_PLAN.md](BUILD_PLAN.md) for the order; Martin picks commit points.
+M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (unrun). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. Not yet: gamepad, networking, touch controls. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
 
-Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record the answer in DESIGN.md §10.
+Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record hard-to-reverse decisions as a new ADR in docs/adr (see docs/adr/README.md); ADRs are immutable, supersede instead of editing.

@@ -28,12 +28,12 @@ Gate: Martin plays all 6 levels locally with 2–4 players and bots, started fro
 
 Goal: make the sim safe to run on a server and to roll back. No visible change; do it before any network code.
 
-- 2.1 **State snapshot/restore** for the world (serialise and rebuild bit-for-bit). Needed for prediction and for snapshots. (S–M)
-- 2.2 **Input log + replay**: record inputs and seed, replay to the same final state. Doubles as a test and bug-report tool. (S)
-- 2.3 Cross-platform determinism check: same trace on Node and in the browser, on Windows and Linux. (S)
-- 2.4 Remove or isolate any client-only types from `@mayhem/core`; add a `shared` package for protocol types. (S)
+- 2.1 **State snapshot/restore** for the world (serialise and rebuild bit-for-bit). Needed for prediction and for snapshots. (S–M) — **done**: `snapshot.ts` (`encodeWorld` / `decodeWorld` / `hashWorld`); a busy 4-ship match is ≤ ~2 KB, and a guard test fails if `Ship` gains a field the snapshot does not know.
+- 2.2 **Input log + replay**: record inputs and seed, replay to the same final state. Doubles as a test and bug-report tool. (S) — **done**: `replay.ts` (`Recorder`, `replayLog`); logs carry checkpoint hashes every 40 ticks so a divergence names its tick, and mid-match tunable changes are recorded.
+- 2.3 Cross-platform determinism check: same trace on Node and in the browser, on Windows and Linux. (S) — **done, with a caveat**: three golden logs in `packages/client/public/golden` replay in Vitest and in the browser (`/?selftest`); verified here on Node (Windows) and headless Edge (V8). CI (`.github/workflows/ci.yml`: Linux/Windows/macOS × Node 20/22) is written but **not yet run** (no remote). Firefox and Safari are not covered.
+- 2.4 Remove or isolate any client-only types from `@mayhem/core`; add a `shared` package for protocol types. (S) — **done**: core already had no DOM/Node use and now compiles with no DOM lib; `packages/shared` (`@mayhem/shared`) holds the draft wire protocol (control JSON, tick-addressed input packets, snapshot frames) with round-trip tests.
 
-Gate: a recorded match replays identically everywhere; CI runs it.
+Gate: a recorded match replays identically everywhere; CI runs it. (Met locally; CI unproven until pushed.)
 
 ## Milestone 3 — Online alpha (desktop browsers)
 

@@ -3,6 +3,8 @@ export * from "./input";
 export * from "./level";
 export * from "./mask";
 export * from "./powerup";
+export * from "./replay";
 export * from "./sim";
+export * from "./snapshot";
 export * from "./tables";
 export * from "./tunables";
