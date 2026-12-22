@@ -52,6 +52,8 @@ export interface Tunables {
   powerupShieldDown: number; // slow-shield powerup: shield drain per tick
   tripleSpreadDeg: number; // triple shot: angle of the two outer bullets
   backShotInherit: boolean; // B10: back bullets inherit ship velocity like the front ones (original: no)
+  // bots
+  botHoldTicks: number; // a bot holds thrust/shield at least this long on and off (a human cannot tap faster)
   // rules
   startLives: number;
   wallCollision: boolean; // false = bounce off walls instead of dying
@@ -101,6 +103,7 @@ export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
   powerupShieldDown: 1,
   tripleSpreadDeg: 2,
   backShotInherit: true,
+  botHoldTicks: 3, // 75 ms: press, release, press takes a human about 150-200 ms
   startLives: 10,
   wallCollision: true,
 });

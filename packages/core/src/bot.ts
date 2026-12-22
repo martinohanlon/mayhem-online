@@ -18,8 +18,19 @@ export interface BotState {
   field: Int32Array | null; // distance-to-goal per grid cell, -1 = unreachable
   goalCell: number;
   fieldTick: number;
+  btn: Record<"thrust" | "shield", { on: boolean; tick: number }>; // last output and when it last changed
 }
-export const createBot = (mode: BotMode = "hunter"): BotState => ({ mode, field: null, goalCell: -1, fieldTick: -1e9 });
+export const createBot = (mode: BotMode = "hunter"): BotState => ({ mode, field: null, goalCell: -1, fieldTick: -1e9, btn: { thrust: { on: false, tick: -1e9 }, shield: { on: false, tick: -1e9 } } });
+
+/** Human-like button: a bot may not press, release and press faster than a person can. A button keeps its state for at
+ *  least `hold` ticks; `free` lets it release at once (a human can always let go). */
+function pressed(st: BotState, key: "thrust" | "shield", want: boolean, tick: number, hold: number, free = false): boolean {
+  const b = st.btn[key];
+  if (want === b.on) return want;
+  if (!(want === false && free) && tick - b.tick < hold) return b.on;
+  b.on = want; b.tick = tick;
+  return want;
+}
 
 // ---------------------------------------------------------------- grid / pathfinding
 const CELL = 8;
@@ -214,7 +225,8 @@ export function botInput(w: World, me: number, bot: BotState | BotMode = "turret
   const edist = enemy ? Math.hypot(ex - cx, ey - cy) : Infinity;
 
   // shield first: releases thrust, as for a human (Q1)
-  if (s.shieldForce > 20 && (incomingShot(w, me) || incomingDebris(w, me))) return Input.SHIELD;
+  const wantShield = s.shieldForce > 20 && (incomingShot(w, me) || incomingDebris(w, me));
+  if (pressed(state, "shield", wantShield, w.tick, t.botHoldTicks)) return Input.SHIELD;
 
   const needFuel = s.fuel < t.maxFuel * 0.2 || (s.landed && s.fuel < t.maxFuel * 0.9);
 
@@ -290,7 +302,15 @@ export function botInput(w: World, me: number, bot: BotState | BotMode = "turret
   }
   // Falling with the enemy ahead (e.g. above the bot): braking beats crashing, so thrust anyway.
   const fallingBlind = noseAtShip && s.vy > 0.6 && edist > 90;
-  if (!landedWait && (!noseAtShip || fallingBlind) && s.fuel > 0 && s.vy > dvy && (tilt <= 50 || s.vy > 1.5)) input |= Input.THRUST;
-  if (s.landed && !needFuel && s.fuel > 0) input |= Input.THRUST; // take off
+  const forbid = landedWait || (noseAtShip && !fallingBlind) || s.fuel <= 0 || !(tilt <= 50 || s.vy > 1.5);
+  // Every press lasts at least `hold` ticks, so look that far ahead: thrust if a burst of that length ends nearer the
+  // wanted vertical speed than coasting does. (Per tick: coasting adds ~gravity, thrust subtracts thrust*cos(angle).)
+  const hold = t.botHoldTicks;
+  const k = t.accelCoeffY;
+  const vyCoast = s.vy + hold * k * t.gravity;
+  const vyBurn = s.vy + hold * k * (t.gravity - s.thrustMax * cosDeg(s.angle));
+  const wantThrust = !forbid && (Math.abs(vyBurn - dvy) < Math.abs(vyCoast - dvy));
+  const takeoff = s.landed && !needFuel && s.fuel > 0;
+  if (pressed(state, "thrust", takeoff || wantThrust, w.tick, hold, forbid)) input |= Input.THRUST;
   return input;
 }

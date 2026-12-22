@@ -73,7 +73,7 @@ Gamepad input, better bots, touch controls, networking. (DCA turrets are deliber
 
 - **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
 - **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.
-- **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering.
+- **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering. Bots are limited to human input rates: thrust and shield are held at least 3 ticks (75 ms) on and off, and bursts are planned around that.
 - **Menu and match flow** — data-driven game menu (`menu.ts`: players, per-player controller, level, lives, wall collision, sound), Esc opens it in a match, game-over panel with lives left and a wins tally, Enter/R rematch. The dev panel moved to Tab.
 - **Levels** — all 6 levels and the level 1 warp zone; wrapping view for levels 5–6; per-level tests (every platform is a safe spawn).
 - **Sound** — original effects via Web Audio, mute and volume; loops ride through gaps under 6 ticks (panel: loop hold) so bots that flick their thrust do not make the sound stutter. The original's refuel pitch rise never actually worked; it is off by default (panel: refuel pitch step).

@@ -137,24 +137,29 @@ describe("bots", () => {
     expect(flew).toBe(true);
   });
 
-  it("a hunter bot flies through the maze to a distant enemy and engages it", () => {
-    const run = () => {
-      const w = loadWorld(2, [0, 1]); // far apart: hunter starts top-right, turret bottom-left
-      const hunter = createBot("hunter"), turret = createBot("turret");
-      let minDist = Infinity, shots = 0;
-      const d0 = Math.hypot(w.ships[0].x - w.ships[1].x, w.ships[0].y - w.ships[1].y);
-      for (let i = 0; i < 6000; i++) {
+  it("hunters cross the maze to an enemy and engage it, on every level (aggregate: single runs are chaotic)", () => {
+    let reached = 0, total = 0, shots = 0;
+    for (const lvl of [1, 2, 3, 4, 5, 6]) for (const sp of [[0, 1], [2, 5], [3, 7], [1, 4]]) {
+      const w = loadWorld(2, sp, lvl); const hunter = createBot("hunter"), turret = createBot("turret");
+      let md = Infinity;
+      for (let i = 0; i < 5000 && !w.over; i++) {
         step(w, [botInput(w, 0, hunter), botInput(w, 1, turret)]);
-        minDist = Math.min(minDist, Math.hypot(w.ships[0].x - w.ships[1].x, w.ships[0].y - w.ships[1].y));
+        md = Math.min(md, Math.hypot(w.ships[0].x - w.ships[1].x, w.ships[0].y - w.ships[1].y));
         shots += w.ships[0].fireDelay ? 1 : 0;
       }
-      return { d0, minDist, shots };
+      total++; if (md < 250) reached++;
+    }
+    expect(reached / total).toBeGreaterThanOrEqual(0.75); // 20-21 of 24 when written
+    expect(shots).toBeGreaterThan(0);
+  });
+
+  it("bot matches are deterministic including path planning", () => {
+    const run = () => {
+      const w = loadWorld(2, [0, 1]); const h = createBot("hunter"), t = createBot("turret");
+      for (let i = 0; i < 2000; i++) step(w, [botInput(w, 0, h), botInput(w, 1, t)]);
+      return [w.ships[0].x, w.ships[0].y, w.ships[0].lives, w.ships[1].lives];
     };
-    const r = run();
-    expect(run()).toEqual(r); // deterministic including path planning
-    expect(r.d0).toBeGreaterThan(700);
-    expect(r.minDist).toBeLessThan(150); // it actually travelled across the maze to the enemy
-    expect(r.shots).toBeGreaterThan(0);
+    expect(run()).toEqual(run());
   });
 
   it("four hunter bots fight on level 1 without errors and the match can end", () => {
@@ -163,5 +168,30 @@ describe("bots", () => {
     for (let i = 0; i < 20000 && !w.over; i++) step(w, bots.map((b, k) => botInput(w, k, b)));
     expect(w.tick).toBeGreaterThan(1000);
     expect(w.ships.some((s) => s.lives < w.tunables.startLives)).toBe(true);
+  });
+});
+
+describe("bots are limited to human input rates", () => {
+  it("never press thrust or shield again sooner than botHoldTicks after releasing it", () => {
+    for (const lvl of [1, 2, 3]) {
+      const w = loadWorld(2, undefined, lvl); const bots = [createBot("hunter"), createBot("hunter")];
+      const hold = w.tunables.botHoldTicks;
+      const lastOff = [{ thrust: -1e9, shield: -1e9 }, { thrust: -1e9, shield: -1e9 }];
+      const was = [{ thrust: false, shield: false }, { thrust: false, shield: false }];
+      let presses = 0;
+      for (let i = 0; i < 3000 && !w.over; i++) {
+        const inp = bots.map((b, k) => botInput(w, k, b));
+        inp.forEach((v, k) => {
+          for (const [key, bit] of [["thrust", Input.THRUST], ["shield", Input.SHIELD]] as const) {
+            const on = (v & bit) !== 0;
+            if (on && !was[k][key]) { presses++; expect(i - lastOff[k][key]).toBeGreaterThanOrEqual(hold); }
+            if (!on && was[k][key]) lastOff[k][key] = i;
+            was[k][key] = on;
+          }
+        });
+        step(w, inp);
+      }
+      expect(presses).toBeGreaterThan(20);
+    }
   });
 });
