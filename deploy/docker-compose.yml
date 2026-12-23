@@ -1,0 +1,35 @@
+# Mayhem Online on a Raspberry Pi: the game server plus a Cloudflare Tunnel, as two containers.
+# Install guide: docs/HOSTING.md.
+#
+#   cd deploy
+#   cp .env.example .env        # then put your tunnel token in .env
+#   docker compose up -d --build
+#
+# Nothing is opened on the router or the Pi's network: the tunnel dials out to Cloudflare, and Cloudflare reaches the
+# game at http://mayhem:8787 over the private network that compose makes between the two containers.
+services:
+  mayhem:
+    build: ..                      # the repo's Dockerfile: builds the client and runs the game server on port 8787
+    image: mayhem-online
+    restart: unless-stopped
+    environment:
+      PORT: "8787"
+      # ARENA_LEVEL: "1"           # the arena's first map (1 to 6); 0 turns the arena off
+      # MAX_ROOMS: "100"
+    ports:
+      - "127.0.0.1:8787:8787"      # for checking from the Pi itself (curl localhost:8787/health); not reachable from the network
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }   # keep the SD card from filling with logs
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?put TUNNEL_TOKEN in deploy/.env (see docs/HOSTING.md)}
+    depends_on:
+      - mayhem
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

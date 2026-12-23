@@ -29,6 +29,8 @@ To try online play alone, open the page in two browser windows. To try it from a
 
 ### Host it for other players
 
+A step-by-step guide for a Raspberry Pi 4 in Docker, reached through a Cloudflare Tunnel at your own domain, is in [docs/HOSTING.md](docs/HOSTING.md). The general version:
+
 One process serves the built game **and** the online game on one port, so this is all a server needs:
 
 ```sh

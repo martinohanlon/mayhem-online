@@ -5,3 +5,6 @@
 *.log
 mayhem.code-workspace
 docs
+**/.env
+**/.env.*
+deploy
