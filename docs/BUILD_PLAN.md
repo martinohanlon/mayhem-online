@@ -4,7 +4,7 @@ It refines the phases in [DESIGN.md §8](DESIGN.md) into milestones that can eac
 
 ## Where we are
 
-Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbies, a rolling timed arena, game modes and scoring, the new menu flow of [DESIGN §13](DESIGN.md), a scoreboard and a container image: items 3.1 to 3.13). Milestone 4 has begun: the phone layout and touch controls (4.1 and 4.2) are built in the browser and Martin has played them on a real phone ("it's good"); the dead zone is settled. Still to do: Martin's M3 gate play-test (walk every path in the DESIGN §13.2 tables), then the rest of milestone 4.
+Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbies, a rolling timed arena, game modes and scoring, the new menu flow of [DESIGN §13](DESIGN.md), a scoreboard and a container image: items 3.1 to 3.13). Milestone 4 has begun: the phone layout and touch controls (4.1 and 4.2) are built in the browser and Martin has played them on a real phone ("it's good"); the dead zone is settled. The game is hosted on a Raspberry Pi 4 at mayhem-game.net ([HOSTING.md](HOSTING.md)) and is being player-tested with one arena; items from that testing are 3.15 and 3.16 below (rotating bases, page title) and the release cycle under "Cross-cutting". Still to do: Martin's M3 gate play-test (walk every path in the DESIGN §13.2 tables), then the rest of milestone 4.
 
 ## Milestone 1 — Complete the local game (web, 1 device)
 
@@ -57,6 +57,8 @@ Built and tested end to end (virtual-clock tests, real WebSockets with headless 
 | 3.12 | **Menu rebuild** to the tables in [DESIGN §13.2](DESIGN.md): Main, Online play, Start game, Lobby (code, copy link, seat count, host Start), an in-game Esc menu, a real code-entry field instead of `prompt()`. Keyboard and touch use the same flow (moved from 5.1) | M–L | done: the menus follow the DESIGN §13.2 tables (Main, Online play, Start game shared by local and host, Join with a real text field, Lobby with code, copy link, seat list and host Start, a game menu on Esc, Settings with Controls, Credits placeholder); Local play is hidden on phones; a failed join returns to the menu with Esc; `tools/e2e-menu.mjs` drives it in headless Edge (30 checks) |
 | 3.13 | **Scoreboard**: one line across the top, lives or kills and deaths per ship, plus the clock in timed games | S | done, then revised after play-testing: online a strip across the top of your one view (no minimap), local in the middle column (clock above the minimap, scores below); bigger text; a large centred winner panel; Game type is Lives or Time with the time length as its own option (2 minutes default) |
 | 3.14 | **Proximity sound online** (moved up from 5.7: it gives a sense of where people are): other ships' engines, shields, shots and explosions get quieter with distance and are silent beyond 500 px (shots carry further, 800 px), panned to the side they are on; your own ship is full and centred; local play is unchanged | S | done: `proximity()` in `shared` (4 tests), a mixer channel per ship in `audio.ts`, `listener` set online; checked in the arena by `tools/e2e-menu.mjs`. Tune `HEAR_DISTANCE` and `SHOT_HEAR_DISTANCE` by ear |
+| 3.15 | **Rotating bases**: players do not always start on the same base, because the bases at the bottom of a level seem to give an advantage. The sim already takes a platform per ship (`World.spawns`, and a ship respawns on its own), but the server and the local game always give ship *i* platform *i*. Each match (online, arena and hosted, and local play) shuffles which platform each ship gets, or rotates it by one each match, with the seeded PRNG so replays stay exact; the chosen `spawns` already travel in the `start` config, so the protocol does not change. Open points: random shuffle or fixed rotation (rotation is fairer over a session); whether a hosted game can pin bases; the first step is to measure whether the low bases really win more often (bot-vs-bot batches over each level will show it), then judge the fix by feel | S | not started |
+| 3.16 | **Page title**: remove "spike 1" from the web page title, which is still "Mayhem Online — spike 1" (`<title>` in `packages/client/index.html`). It should read "Mayhem Online" | XS | not started |
 
 Order: 3.9, then 3.10 and 3.11 (server side), then 3.12 and 3.13 (what the player sees). The open questions in [DESIGN §13.4](DESIGN.md) are settled (2026-12-23).
 
@@ -89,9 +91,15 @@ Gate: Martin plays a full bot match on a phone.
 ## Cross-cutting, from now on
 
 - **Tests:** `pnpm test`, `typecheck` and `build` pass before each handoff. Add a core test with every sim change.
-- **CI:** add GitHub Actions (typecheck, test, build) once the repo is pushed. (S)
+- **CI:** done. GitHub Actions (typecheck, test, build on Ubuntu and Windows, Node 20 and 22, plus a Docker build) runs only on a push to `main`, so run the checks locally before merging a release.
 - **Docs:** README progress log and DESIGN §10 decisions kept current. AGENTS.md updated when conventions change.
 - **Commits:** Martin chooses commit points.
+- **Releases and the `main` branch** (not started, M). Today all work is on `development` and the Pi follows `development`, so `main` is behind and has no `deploy/` folder. Move to a proper cycle:
+  1. **First release:** merge `development` into `main` by pull request (run `pnpm typecheck`, `pnpm test` and `pnpm build` yourself first: CI only runs once the merge lands on `main`), tag it `v0.1.0`, and switch the Pi to follow `main` (`git checkout main`, then the update steps in [HOSTING.md](HOSTING.md)). The Pi then only ever runs a released version.
+  2. **Cycle from then on:** work on `development` (or short feature branches into it); a release is a PR from `development` to `main`, a version bump, a tag `vX.Y.Z` and a GitHub release with short notes. Players see the version on the main menu (`version 0.1.0 (commit, date)`), so a bug report names the build.
+  3. **Version numbers:** semantic: the minor number goes up for a release with new features, the patch number for fixes. The root `package.json` version is the one the menu shows, so bump it in the release PR. A release that changes the wire protocol (`PROTOCOL_VERSION`) says so in its notes, since players with an old page open get "protocol mismatch" until they reload.
+  4. **Rules for `main`:** branch protection (PR required, no direct pushes; CI cannot be a required check because it only runs after the merge, so a red run on `main` means fix forward or revert). Hotfixes: a branch off `main`, a PR into `main`, then merge `main` back into `development`.
+  5. **Docs:** a short release checklist (tests, e2e scripts, version bump, tag, update the Pi, check the version on the menu), and HOSTING.md changed to say `git clone --branch main` and to update from tags.
 - **Feel loop:** one change at a time, short note on how to try it, then wait for feedback.
 
 ## Risks to watch

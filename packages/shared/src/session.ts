@@ -107,13 +107,15 @@ export class ClientSession {
         this.waiting = { seats: m.seats, filled: m.filled, have: m.have, need: m.need, host: m.host, canStart: m.canStart };
         break;
       case "start": {
+        const arrived = this.o.clock(); // when the message came in: the clock sample must use this, not the (later) moment a new level has finished loading
         const begin = () => {
           const w = this.o.makeWorld(m.config);
           if (this.predictor) this.predictor.reset(w); else this.predictor = new Predictor(w, this.slot);
           this.state = "playing"; this.loading = false;
           this.bots = m.bots; this.startTick = m.tick;
-          // the message was sent at server tick m.tick, about rtt/2 ago: treat it as a clock sample
-          this.K = null; this.sample(this.o.clock(), m.tick);
+          // the message was sent at server tick m.tick, about rtt/2 before `arrived`: treat it as a clock sample. (Taken at the end of a level
+          // load it put the client a second or more behind the server, so its inputs arrived too late to count until the pings had slowly corrected it.)
+          this.K = null; this.sample(arrived, m.tick);
         };
         if (m.config.level === this.level) { begin(); break; }
         // a new match on another level (the arena rotates maps): load it first; snapshots and ticking wait until it is ready

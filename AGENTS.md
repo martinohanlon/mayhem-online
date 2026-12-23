@@ -9,6 +9,7 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 - **You can't see the canvas.** Verify with tests, typecheck and build, and say plainly when something is unverified visually.
 - **Rulings are recorded** in `docs/adr/` (0008 for the bug rulings) and docs/DESIGN.md Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
 - **Out of scope for v1:** DCA turrets, commercial release. Non-commercial and OSS only.
+- **Branches:** `main` is the default and gets releases; work goes on `development` (the Pi follows it until the first release). CI runs only on a push to `main`, so run `pnpm typecheck`, `pnpm test` and `pnpm build` yourself. If you change the wire protocol, bump `PROTOCOL_VERSION` in `packages/shared/src/protocol.ts` and say so (players with an old page open get "protocol mismatch").
 - Commit only when asked. Commit messages end with the Co-Authored-By line given by the harness. `mayhem.code-workspace` is the user's file, so leave it alone.
 
 ## Commands (pnpm workspace)
@@ -19,8 +20,9 @@ pnpm dev            # Vite client at http://localhost:5173
 pnpm dev:server         # match server on ws://localhost:8787; then open /?online in two windows (&lag=100&loss=5 simulates a bad link)
 pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
-pnpm typecheck      # tsc for core and client
+pnpm typecheck      # tsc for core, shared, server and client
 pnpm build
+node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server); tools/e2e-touch.mjs is the phone one (headers say how)
 pnpm convert-assets # regenerate packages/client/public/assets from ../mayhem (needs Python + Pillow)
 ```
 
@@ -36,8 +38,8 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
   - `replay.ts` — `Recorder` and `replayLog` (input log + checkpoint hashes).
   - `test/` — Vitest; `helpers.ts` loads real assets from the client's public folder.
 - `packages/shared` (`@mayhem/shared`) — wire protocol, `Connection` transport interface, `Predictor` and `ClientSession` (client netcode). No sockets, DOM or real clock.
-- `packages/server` (`@mayhem/server`) — `Lobby` (routing) and `Room` (match logic, no timers/sockets; tested on a virtual clock), and `main.ts` (http + ws host). `Dockerfile` at the repo root.
-- `packages/client` (`@mayhem/client`) — Vite + Canvas2D shell: input, split-screen rendering, debug panel (`panel.ts`), render interpolation.
+- `packages/server` (`@mayhem/server`) — `Lobby` (routing) and `Room` (match logic, no timers/sockets; tested on a virtual clock), and `main.ts` (http + ws host). `Dockerfile` at the repo root; `deploy/` is the Raspberry Pi compose file (game plus Cloudflare Tunnel, docs/HOSTING.md). The arena's bots are easy (`ARENA_SKILL`).
+- `packages/client` (`@mayhem/client`) — Vite + Canvas2D shell: input, split-screen rendering, debug panel (`panel.ts`), render interpolation, touch controls (`touch.ts`, maths in `shared/src/touch.ts`), the data-driven menu (`menu.ts`). `vite.config.ts` makes the build id shown on the main menu.
 - `tools/convert_assets.py` — converts the legacy assets into `packages/client/public/assets/` (committed).
 
 ## Rules for the core sim
@@ -59,7 +61,7 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
 
 - One view per ship (bots included): 2 ships side by side, 3–4 in a 2×2 grid, with a shared minimap in the centre. Players always see every ship.
 - Keysets: P1 `Z X C V G`; P2 arrows + Space; P3 `B N , M L`; P4 `Y U O I 0`. Other keys: `1`–`4` cycle controllers, `+`/`-` players, `R` restart, `P` pause, `T` slow-mo, `\` single-step, `Tab` panel. Don't reuse a key that clashes with a keyset.
-- Mobile is portrait and single player; local multiplayer is web only. Viewport size is a tunable to discover during development.
+- Mobile is portrait and single player; local multiplayer is web only (Local play is hidden on a phone). On a phone (`pointer: coarse` or `?touch`) there is one view, a control band and no minimap. The scoreboard shows a person or robot head per ship.
 
 ## Status and next steps
 
@@ -69,6 +71,6 @@ Bot rule (Martin): bots must only produce inputs a human could, e.g. no pressing
 
 Bot skills live in `SKILLS` in `bot.ts` (easy/normal/hard, tuned by feel in the dev panel); every skill must keep the human-rate rule.
 
-M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (unrun). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. M3 done pending the gate play-test: online play with rooms, the always-on arena, bot fill modes and a container image (ARCHITECTURE §7, ADRs 0011-0013). Not yet: gamepad, touch controls, reconnect. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
+M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (runs on a push to `main`, Linux and Windows). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. M3 done pending the gate play-test: online play with rooms, the always-on arena, bot fill modes and a container image (ARCHITECTURE §7, ADRs 0011-0013). Touch controls and the phone layout are built (DESIGN §14), and the game is hosted (docs/HOSTING.md). Not yet: gamepad, reconnect, mobile sound, the PWA wrapper; planned in the build plan: an arena that grows with players, rotating start bases, a release cycle. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
 
 Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record hard-to-reverse decisions as a new ADR in docs/adr (see docs/adr/README.md); ADRs are immutable, supersede instead of editing.

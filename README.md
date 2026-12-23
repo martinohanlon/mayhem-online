@@ -50,7 +50,7 @@ docker run -d --restart unless-stopped -p 8787:8787 mayhem-online
 
 What the server does:
 
-- **The arena.** One always-on game called ARENA: 4 seats, open to anyone, a 5 minute match on a different map each time, then a new match after 5 seconds. A seat nobody has is played by a bot, and a person who joins takes over a bot's seat. If all 4 seats hold people, the next player is told "arena full" and goes back to the menu; they can **Host a game** instead.
+- **The arena.** One always-on game called ARENA: 4 seats, open to anyone, a 5 minute match on a different map each time, then a new match after 5 seconds. A seat nobody has is played by an **easy** bot (beginners land here), and a person who joins takes over a bot's seat; everyone else sees a short "Player 3 joined" banner on the scoreboard (and "left, a bot takes over" when someone goes). If all 4 seats hold people, the next player is told "arena full" and goes back to the menu; they can **Host a game** instead.
 - **Hosted games.** Anyone can host a game from the menu and share the 4 letter code (or the invite link in the lobby). These are separate from the arena; the server allows up to 100 at once.
 - **Settings**, as environment variables: `PORT` (default 8787), `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `ARENA_SKILL` (the arena's bots: `easy` by default, or `normal` or `hard`), `MAX_ROOMS` (default 100), `STATIC` (the folder of the built client, if it is somewhere else) and `ASSETS`.
 - **Health check:** `GET /health` answers `ok rooms=<n>`, handy for a monitor or a load balancer.
@@ -73,7 +73,7 @@ pnpm typecheck
 pnpm build
 ```
 
-The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) drive a real browser; their headers say how to run them.
+CI (GitHub Actions) runs these on Linux and Windows, but only when something is pushed to `main`, so run them before a release. The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) drive a real browser; their headers say how to run them.
 
 ### Controls
 
@@ -123,7 +123,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena. (DCA turrets are deliberately out of v1.)
+Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena, an arena that grows with the number of people, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
@@ -132,6 +132,8 @@ Gamepad input, better bots, mobile sound handling and install-to-home-screen, mo
 - Angles are integer degrees multiples of 8 until a landing resets to 0, as in the original.
 
 ## Progress log
+
+- **Hosted, and a round of play-test fixes** — the game runs on a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel ([docs/HOSTING.md](docs/HOSTING.md): install, updating the game and the Pi). A scoreboard head icon shows person or robot, and a banner says when someone joins or leaves a running match (protocol 7); menu info text is brighter; the main menu shows a build id (version, commit, date); arena bots are easy (`ARENA_SKILL`); fixed thrust doing nothing for a few seconds at the start of a new arena match (the client's clock was set after the level loaded). Work is on the `development` branch; `main` gets releases. CI runs on a push to `main`, on Linux and Windows.
 
 - **Mobile layout and touch controls** — on a phone (or `?touch` on a desktop) one portrait view with the controls under it: a slide pad for turning (with a dead zone), Fire, Thrust, Shield and a Fire + Thrust target, each lighting on its own; holding Fire auto-fires slower than tapping; the phone's Back button works as Esc; Leave game asks Yes or No first. Layout and reasoning: [docs/DESIGN.md](docs/DESIGN.md) section 14.
 

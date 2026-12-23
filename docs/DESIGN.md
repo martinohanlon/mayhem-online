@@ -308,7 +308,7 @@ A first-to-N Kills mode was considered and left out for now (decided 2026-12-23)
 
 Every ship keeps **kills** and **deaths** in every mode. Wall collision stays an on/off setting (default on).
 
-**Scoreboard** (revised 2026-12-23 after play-testing): Lives mode shows lives left per ship; Time mode shows kills and deaths per ship and the time left. **Online** (one view, phone-sized): one strip across the top of your view, your own ship marked, and no minimap. **Local** (split screen): in the middle column, the clock above the minimap and the scores below it, so it is never hidden under a player's view. Ship colours as in the rest of the game. Text is large enough to read at the default size; the match-end panel is large, centred and in the winner's colour.
+**Scoreboard** (revised 2026-12-23 after play-testing): Lives mode shows lives left per ship; Time mode shows kills and deaths per ship and the time left. Each ship shows a **head icon in its colour, a person or a robot**, instead of "P1", so you can see who is a bot (built 2026-12-23). When a person joins a running match (taking a bot's ship) or leaves (a bot takes over) the scoreboard is replaced for a few seconds by a banner in that ship's colour: "Player 3 joined", "Player 3 left, a bot takes over". **Online** (one view, phone-sized): one strip across the top of your view, your own ship marked, and no minimap. **Local** (split screen): in the middle column, the clock above the minimap and the scores below it, so it is never hidden under a player's view. Ship colours as in the rest of the game. Text is large enough to read at the default size; the match-end panel is large, centred and in the winner's colour.
 
 ### 13.2 Menu flow
 
@@ -327,11 +327,13 @@ flowchart TD
 
 | Entry | What it does | Goes to |
 |---|---|---|
-| Quick play | Join the arena: players and bots, 5 minute matches, rolling maps, instant action | straight into the game |
-| Local play | Split-screen multiplayer on this device | Start game menu |
+| Quick play | Join the arena: players and bots (easy bots), 5 minute matches, rolling maps, instant action | straight into the game |
+| Local play - split screen | Split-screen multiplayer on this device (hidden on a phone) | Start game menu |
 | Online play | Host or join a game | Online play menu |
 | Settings | to be decided | Settings |
-| Credits | to be decided | Credits |
+| Credits | "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." Names to be added | Credits |
+
+The main menu also shows the **build id** as small print under the key hint: `version 0.0.1 (commit, date)`, so a bug report names the build.
 
 **Online play menu**
 

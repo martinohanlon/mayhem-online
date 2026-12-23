@@ -1,5 +1,8 @@
 name: ci
-on: [push, pull_request]
+# only when something lands on main (a release); work on development is not tested here, so run `pnpm test` and `pnpm typecheck` before merging
+on:
+  push:
+    branches: [main]
 jobs:
   test:
     # The golden replays (packages/client/public/golden) must replay bit-for-bit on every OS and Node version.

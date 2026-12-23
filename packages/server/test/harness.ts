@@ -36,10 +36,10 @@ export interface Game {
 }
 
 /** A room and N clients wired through simulated links, on a virtual clock. Server ticks every 25 ms, clients update every 16 ms. */
-export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lead?: number; makeWorld?: (c: MatchConfig) => World; seats?: SeatType[]; autoGo?: boolean } = {}): Game {
+export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lead?: number; makeWorld?: (c: MatchConfig) => World; seats?: SeatType[]; autoGo?: boolean; rotate?: boolean; /** clients load a level for this many ms of virtual time */ loadMs?: number } = {}): Game {
   const clock = new VirtualClock();
   const rng = linkRng(opts.seed ?? 1);
-  const room = new Room({ settings: normalizeSettings({ seats: opts.seats ?? new Array(n).fill("any"), level: 1 }), makeWorld: opts.makeWorld ?? worldFromConfig, seed: () => 7 });
+  const room = new Room({ settings: normalizeSettings({ seats: opts.seats ?? new Array(n).fill("any"), level: 1 }), makeWorld: opts.makeWorld ?? worldFromConfig, seed: () => 7, rotate: opts.rotate });
   const inputs: Array<(tick: number) => number> = Array.from({ length: n }, () => () => 0);
   const clients: ClientSession[] = [];
   for (let i = 0; i < n; i++) {
@@ -47,7 +47,7 @@ export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lea
     const conn: Connection = troubledConnection(clientEnd, () => trouble.up, () => trouble.down, clock.schedule, rng);
     room.connect(serverEnd);
     const c: ClientSession = new ClientSession({
-      conn, makeWorld: opts.makeWorld ?? worldFromConfig, prepare: () => {}, clock: () => clock.now, leadTicks: opts.lead,
+      conn, makeWorld: opts.makeWorld ?? worldFromConfig, prepare: opts.loadMs ? () => ({ then: (ok: () => void) => { clock.schedule(ok, opts.loadMs!); } }) as unknown as Promise<void> : () => {}, clock: () => clock.now, leadTicks: opts.lead,
       sampleInput: () => inputs[i](c.predictor?.world.tick ?? 0),
     });
     clients.push(c);

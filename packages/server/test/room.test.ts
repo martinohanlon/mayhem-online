@@ -118,6 +118,28 @@ describe("room", () => {
   });
 });
 
+describe("a new match on another level (the arena rotates maps)", () => {
+  it("the client's clock is right once the level has loaded, so its inputs are not thrown away as late", () => {
+    const g = makeGame(2, link(80), { rotate: true });
+    g.run(1500);
+    // the next match is on level 2, and the clients need 1.5 s to load it
+    const loaders = g.clients as unknown as Array<{ o: { prepare: unknown } }>;
+    for (const c of loaders) c.o.prepare = () => ({ then: (ok: () => void) => { g.clock.schedule(ok, 1500); } });
+    const w = g.room.world!;
+    w.over = true; w.winner = 0; w.overTick = 0;
+    g.run(5000 + 1500); // the rematch delay and the load
+    expect(g.room.matches).toBe(2);
+    const before = g.room.seats.map((s) => s!.stats.late);
+    g.run(600); // a moment of play
+    const late = g.room.seats.map((s, i) => s!.stats.late - before[i]);
+    const c = g.clients[0];
+    const ahead = c.targetTick(g.clock.now) - g.room.world!.tick; // about the round trip plus the lead: a few ticks
+    expect(ahead).toBeGreaterThan(0);
+    expect(ahead).toBeLessThan(15);
+    expect(late.every((n) => n < 5)).toBe(true);
+  });
+});
+
 describe("netcode over a simulated link", () => {
   const settle = (g: ReturnType<typeof makeGame>) => { g.run(2500); };
 
