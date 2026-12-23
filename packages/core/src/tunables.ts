@@ -57,6 +57,8 @@ export interface Tunables {
   // rules
   startLives: number;
   wallCollision: boolean; // false = bounce off walls instead of dying
+  /** 0 = a lives game (last ship standing). > 0 = a timed game: ships respawn without limit and the match ends after this many ticks. */
+  timeLimitTicks: number;
 }
 
 export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
@@ -106,6 +108,7 @@ export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
   botHoldTicks: 3, // 75 ms: press, release, press takes a human about 150-200 ms
   startLives: 10,
   wallCollision: true,
+  timeLimitTicks: 0,
 });
 
 export const createTunables = (): Tunables => ({ ...ORIGINAL_TUNABLES });

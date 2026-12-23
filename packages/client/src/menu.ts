@@ -13,9 +13,11 @@ export type Entry =
   /** opens another screen */
   | { kind: "screen"; label: string; screen: string; hidden?: () => boolean }
   /** non-interactive text */
-  | { kind: "text"; label: string | (() => string); hidden?: () => boolean };
+  | { kind: "text"; label: string | (() => string); hidden?: () => boolean }
+  /** a short line of text typed in (a real input element, so phones show their keyboard); Enter calls `submit` */
+  | { kind: "input"; label: string; get: () => string; set: (v: string) => void; max: number; submit: () => void; hidden?: () => boolean };
 
-export interface MenuScreen { id: string; title: string; entries: Entry[]; back?: string }
+export interface MenuScreen { id: string; title: string | (() => string); entries: Entry[]; back?: string }
 
 export class Menu {
   private screens = new Map<string, MenuScreen>();
@@ -31,7 +33,19 @@ export class Menu {
   constructor(root: HTMLElement) {
     this.root = root;
     root.addEventListener("pointerdown", (e) => this.pointer(e));
+    root.addEventListener("input", (e) => {
+      const el = e.target as HTMLInputElement, cur = this.shown()[this.cursor];
+      if (!(el instanceof HTMLInputElement) || cur?.kind !== "input") return;
+      el.value = el.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, cur.max); // codes are letters
+      cur.set(el.value);
+    });
   }
+
+  /** Put the cursor on the first selectable row (e.g. a Start button that has just appeared). */
+  home(): void { this.cursor = this.firstSelectable(0, 1); this.render(); }
+
+  /** Open another screen on top of this one (Esc comes back). */
+  push(id: string): void { this.stack.push(id); this.cursor = this.firstSelectable(0, 1); this.render(); }
 
   addScreen(s: MenuScreen): void { this.screens.set(s.id, s); }
   /** Add an entry to an existing screen; `index` places it (default: end). */
@@ -84,6 +98,12 @@ export class Menu {
     const es = this.shown();
     const move = (d: 1 | -1) => { this.cursor = this.firstSelectable(this.cursor + d, d); };
     const cur = es[this.cursor];
+    if (cur?.kind === "input" && document.activeElement instanceof HTMLInputElement && this.root.contains(document.activeElement)) {
+      // typing in the field: only these keys leave it; everything else is the browser's to type
+      if (code === "Enter" || code === "NumpadEnter") { cur.submit(); return true; }
+      if (code === "Escape") { this.back(); return true; }
+      if (code !== "ArrowDown" && code !== "ArrowUp") return false;
+    }
     switch (code) {
       case "ArrowDown": case "KeyS": move(1); break;
       case "ArrowUp": case "KeyW": move(-1); break;
@@ -103,6 +123,7 @@ export class Menu {
     const es = this.shown(), i = Number(row.dataset.i), ent = es[i];
     if (!ent || !this.selectable(ent)) return;
     this.cursor = i;
+    if (ent.kind === "input") { this.render(); return; }
     if (ent.kind === "choice") {
       const r = row.getBoundingClientRect();
       this.step(ent, e.clientX < r.left + r.width / 2 ? -1 : 1);
@@ -120,12 +141,16 @@ export class Menu {
         const opts = e.options();
         return `<div class="row${sel}${dis}" data-i="${i}"><span>${esc(e.label)}</span><span class="val">&lsaquo; ${esc(opts[e.get()] ?? "")} &rsaquo;</span></div>`;
       }
+      if (e.kind === "input") {
+        return `<div class="row${sel}" data-i="${i}"><span>${esc(e.label)}</span><input class="code" maxlength="${e.max}" value="${esc(e.get())}" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></div>`;
+      }
       if (e.kind === "text") return `<div class="row note${sel}">${esc(this.text(e.label))}</div>`;
       const arrow = e.kind === "screen" ? `<span class="val">&rsaquo;</span>` : "";
       return `<div class="row${sel}" data-i="${i}"><span>${esc(e.kind === "action" ? this.text(e.label) : e.label)}</span>${arrow}</div>`;
     }).join("");
     const hint = this.stack.length > 1 || s.back ? "Esc back" : "";
-    this.root.innerHTML = `<div class="box"><h2>${esc(s.title)}</h2>${rows}<div class="hint">&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}</div></div>`;
+    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}<div class="hint">&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}</div></div>`;
+    if (es[this.cursor]?.kind === "input") this.root.querySelector<HTMLInputElement>("input")?.focus(); // the field under the cursor takes the keyboard
   }
 }
 

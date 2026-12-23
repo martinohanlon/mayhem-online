@@ -1,0 +1,194 @@
+import { spawn } from "node:child_process";
+
+// Menu and lobby end-to-end test: drives the real client in headless Edge over the DevTools protocol.
+//   pnpm --filter @mayhem/client exec vite --port 5199 &      (client)
+//   PORT=8799 pnpm dev:server &                                (game server)
+//   node tools/e2e-menu.mjs                                    (env: EDGE=<path to msedge.exe or chrome>)
+// It opens each client in its own window (a background tab gets no animation frames) and is muted.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const EDGE = process.env.EDGE ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const PROF = join(tmpdir(), "mayhem-e2e-profile");
+const BASE = "http://localhost:5199/?server=localhost:8799";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let pass = 0, fail = 0;
+const check = (name, ok, extra = "") => { (ok ? pass++ : fail++); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "   " + extra}`); };
+
+const edge = spawn(EDGE, ["--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${PROF}`, "--no-first-run", "--mute-audio", "--window-size=900,700", "about:blank"], { stdio: "ignore" });
+for (let i = 0; i < 40; i++) { try { await fetch("http://127.0.0.1:9333/json/version"); break; } catch { await wait(250); } }
+
+async function tab(url) {
+  // each client gets its own window: a background tab gets no animation frames, so its game would not run
+  const ver = await (await fetch("http://127.0.0.1:9333/json/version")).json();
+  const bws = new WebSocket(ver.webSocketDebuggerUrl);
+  await new Promise((r) => bws.addEventListener("open", r));
+  const targetId = await new Promise((res) => {
+    bws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.id === 1) res(d.result.targetId); });
+    bws.send(JSON.stringify({ id: 1, method: "Target.createTarget", params: { url, newWindow: true, width: 900, height: 700 } }));
+  });
+  const t = (await (await fetch("http://127.0.0.1:9333/json/list")).json()).find((x) => x.id === targetId);
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener("open", r));
+  let id = 0; const pending = new Map();
+  ws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } });
+  const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  const key = async (code, key = code, text) => {
+    const vk = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Backspace: 8 }[code] ?? 0;
+    await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", code, key, windowsVirtualKeyCode: vk, text });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code, key, windowsVirtualKeyCode: vk });
+    await wait(60);
+  };
+  /** hold a key long enough for the game's 40 Hz input sampling to see it */
+  const hold = async (code, key, ms = 150) => {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", code, key, windowsVirtualKeyCode: 32 });
+    await wait(ms);
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code, key, windowsVirtualKeyCode: 32 });
+  };
+  const type = async (s) => { for (const ch of s) await key("Key" + ch.toUpperCase(), ch, ch); };
+  const menu = () => ev(`document.getElementById("menu").classList.contains("hidden") ? "(hidden)" : document.getElementById("menu").innerText`);
+  const sess = () => ev(`(() => { const s = window.__session; return s ? JSON.stringify({ state: s.state, room: s.room, slot: s.slot, error: s.error, loading: s.loading }) : "null"; })()`);
+  await send("Page.enable"); await send("Runtime.enable");
+  await wait(1500);
+  return { send, ev, key, hold, type, menu, sess, close: () => fetch(`http://127.0.0.1:9333/json/close/${t.id}`) };
+}
+
+try {
+  // --- main menu ---
+  const a = await tab(BASE);
+  let m = await a.menu();
+  check("main menu lists the five entries", ["MAYHEM ONLINE", "Quick play", "Local play", "Online play", "Settings", "Credits"].every((x) => m.includes(x)), m);
+
+  // --- the demo behind the main menu is a four-bot, four-view match (a 4 view layout is taller than a 2 view one) ---
+  check("the demo behind the menu shows four views", (await a.ev(`document.getElementById("game").height`)) > 520);
+
+  const pos = () => a.ev(`JSON.stringify(window.__game.world().ships.map((s) => [Math.round(s.px), Math.round(s.py)]))`);
+  const p0 = JSON.parse(await pos()); await wait(7000); const p1 = JSON.parse(await pos());
+  const moved = p0.filter((p, i) => Math.hypot(p[0] - p1[i][0], p[1] - p1[i][1]) > 20).length;
+  check("the demo bots really fly (at least 3 of 4 ships moved)", moved >= 3, JSON.stringify([p0, p1]));
+
+  // --- credits and back ---
+  for (let i = 0; i < 4; i++) await a.key("ArrowDown");
+  await a.key("Enter");
+  check("credits screen opens", (await a.menu()).includes("CREDITS"));
+  await a.key("Escape");
+  check("Esc returns to the main menu", (await a.menu()).includes("MAYHEM ONLINE"));
+
+  // --- host a game: Online play > Host a game > Start game menu ---
+  await a.key("Home"); // swallowed
+  for (let i = 0; i < 4; i++) await a.key("ArrowUp"); // wrap to top entry area
+  m = await a.menu();
+  // go to Online play (3rd entry): cursor position is unknown after wrapping, so use a fresh page
+  await a.close();
+  const h = await tab(BASE);
+  await h.key("ArrowDown"); await h.key("ArrowDown"); await h.key("Enter"); // Online play
+  m = await h.menu();
+  check("online play menu: Host a game / Join a game", m.includes("ONLINE PLAY") && m.includes("Host a game") && m.includes("Join a game"), m);
+  await h.key("Enter"); // Host a game
+  m = await h.menu();
+  check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Wall collision"].every((x) => m.includes(x)), m);
+  check("Lives row visible for a lives game, no Time row", m.includes("Lives") && !/\nTime\s/.test(m));
+  // Players=2 default. Player 2 is the 3rd selectable row (after Open the lobby, Players): set it to Human
+  await h.key("ArrowDown"); await h.key("ArrowDown"); await h.key("ArrowRight");
+  m = await h.menu();
+  check("player 2 can be set to Human", /Player 2\s+.*Human/.test(m), m);
+  // Game type: Time 2 minutes
+  for (let i = 0; i < 3; i++) await h.key("ArrowDown"); // Bot difficulty, Level, Game type
+  await h.key("ArrowRight");
+  m = await h.menu();
+  check("game type Time swaps the Lives row for a Time row, 2 minutes by default", /Game type\s+.*Time/.test(m) && /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
+  for (let i = 0; i < 5; i++) await h.key("ArrowUp");
+  await h.key("Enter"); // Open the lobby
+  await wait(1800);
+  m = await h.menu();
+  check("lobby shows the code and 1/2", /Code\s+[A-Z]{4}/.test(m) && m.includes("Waiting for players 1/2"), m);
+  check("lobby says start needs the human seat", m.includes("Start once every human seat is filled") && !m.includes("Start game"), m);
+  const code = /Code\s+([A-Z]{4})/.exec(m)[1];
+  check("lobby shows the invite link and copy button", m.includes("room=" + code) && m.includes("Copy invite link"), m);
+
+  // --- guest joins by typing the code in the Join screen ---
+  const g = await tab(BASE);
+  for (let i = 0; i < 2; i++) await g.key("ArrowDown");
+  await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter"); // Online play > Join a game
+  m = await g.menu();
+  check("join screen has a code field", m.includes("JOIN A GAME") && m.includes("Game code"), m);
+  check("the code field is a real input and has the keyboard", await g.ev(`document.activeElement && document.activeElement.tagName === "INPUT"`));
+  await g.type("zz1"); // junk first: digits are dropped, lower case is upcased
+  check("only letters are accepted, upper-cased", (await g.ev(`document.querySelector("#menu input").value`)) === "ZZ", await g.ev(`document.querySelector("#menu input").value`));
+  await g.key("Enter"); // too short
+  check("a short code is refused with a hint", (await g.menu()).includes("4 letters"));
+  await g.ev(`document.querySelector("#menu input").value = ""; document.querySelector("#menu input").dispatchEvent(new Event("input", { bubbles: true })); 0`);
+  await g.type(code.toLowerCase());
+  await g.key("Enter");
+  await wait(2500);
+  m = await g.menu();
+  check("guest lands in the lobby, sees 2/2 and waits for the host", m.includes("LOBBY") && m.includes("Waiting for players 2/2") && m.includes("Waiting for the host to start"), m);
+  m = await h.menu();
+  check("host lobby now offers Start game", m.includes("Waiting for players 2/2") && m.includes("Start game"), m);
+  await h.key("Enter"); // cursor was homed onto Start game
+  await wait(3000);
+  const hs = JSON.parse(await h.sess()), gs = JSON.parse(await g.sess());
+  check("both are playing after the host starts", hs.state === "playing" && gs.state === "playing", JSON.stringify([hs, gs]));
+  check("lobby menu is gone in play", (await h.menu()) === "(hidden)" && (await g.menu()) === "(hidden)");
+  const lim = await h.ev(`window.__session.world.tunables.timeLimitTicks`);
+  check("the Time: 2 minutes setting reached the match", lim === 2 * 60 * 40, String(lim));
+
+  // --- the other player's shots are heard: the host fires, the guest's audio must trigger a shot sound ---
+  await g.key("ShiftLeft"); // any key press unlocks the guest's audio
+  await wait(2500);
+  const before = JSON.parse(await g.ev(`JSON.stringify(window.__sfx.triggered)`)).shoot ?? 0;
+  for (let i = 0; i < 4; i++) { await h.hold("Space", " "); await wait(500); }
+  await wait(800);
+  const after = JSON.parse(await g.ev(`JSON.stringify(window.__sfx.triggered)`)).shoot ?? 0;
+  const dbg = async (t) => t.ev(`JSON.stringify({ trig: window.__sfx.triggered, ctx: !!window.__sfx.ctx, ready: window.__sfx.ready, listener: window.__sfx.listener, bullets: window.__session.world.ships.map((s) => s.bullets.filter((b) => !b.free).length) })`);
+  check("a shot fired by the other player is heard", after > before, `before ${before} after ${after}  host ${await dbg(h)}  guest ${await dbg(g)}`);
+
+  // --- in-game menu and leaving ---
+  await g.key("Escape");
+  m = await g.menu();
+  check("Esc opens the game menu (Resume / Leave game / Settings)", m.includes("GAME MENU") && m.includes("Resume") && m.includes("Leave game") && m.includes("Settings"), m);
+  await g.key("Escape");
+  check("Esc closes it again", (await g.menu()) === "(hidden)");
+  await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game
+  m = await g.menu();
+  check("Leave game goes to the main menu", m.includes("MAYHEM ONLINE"), m);
+
+  // --- failed join comes back to the menu ---
+  await g.key("ArrowDown"); await g.key("ArrowDown"); await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter");
+  await g.type("qqqq"); await g.key("Enter"); await wait(1500);
+  const es = JSON.parse(await g.sess());
+  check("joining a missing game reports an error", es.error === "room not found", JSON.stringify(es));
+  await g.key("Escape");
+  check("Esc after the error returns to the main menu", (await g.menu()).includes("MAYHEM ONLINE"));
+
+  // --- quick play: straight into the arena ---
+  await g.key("ArrowDown"); await g.key("ArrowUp"); await g.key("Enter"); // top entry
+  // cursor lands wherever; navigate explicitly: main menu cursor starts on Quick play after show()
+  await wait(3500);
+  const qs = JSON.parse(await g.sess());
+  check("Quick play joins the arena and plays", qs.room === "ARENA" && qs.state === "playing", JSON.stringify(qs));
+  await g.key("ArrowRight"); await wait(1500); // a key press unlocks audio; give the sounds a moment to decode and play
+  const mix = JSON.parse(await g.ev(`JSON.stringify({ mix: window.__sfx.mix, slot: window.__session.slot })`));
+  check("in the arena you hear yourself at full volume and the others by distance",
+    mix.mix.length === 4 && mix.mix[mix.slot] === 1 && mix.mix.every((v, i) => i === mix.slot || (v >= 0 && v < 1)), JSON.stringify(mix));
+  await h.close(); await g.close();
+
+  // --- local play ---
+  const l = await tab(BASE);
+  await l.key("ArrowDown"); await l.key("Enter"); // Local play
+  m = await l.menu();
+  check("local start menu: no Any option and a plain Start game", m.includes("LOCAL PLAY") && m.includes("Start game") && !m.includes("Open the lobby") && m.includes("Player 1") && !m.includes("you (the host)"), m);
+  await l.key("Enter"); await wait(1200);
+  check("Start game begins the local game", (await l.menu()) === "(hidden)");
+  await l.key("Escape");
+  m = await l.menu();
+  check("Esc in a local game opens the game menu", m.includes("GAME MENU") && m.includes("Local game"), m);
+  await l.key("ArrowDown"); await l.key("Enter");
+  check("Leave game returns to the main menu", (await l.menu()).includes("MAYHEM ONLINE"));
+  await l.close();
+} catch (e) {
+  fail++; console.log("EXCEPTION", e);
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+edge.kill();
+process.exit(0);

@@ -12,13 +12,13 @@ import type { Bullet, Debris, Ship, World } from "./sim";
 // differ only there behave identically (the tests check this). Live ones keep their pool slot, because the
 // slot order is the order the sim processes them in.
 
-const FORMAT = 1;
+const FORMAT = 2;
 const HEADER = 10;
 
 /** every numeric Ship field, in encoding order. A test fails if Ship gains a field that is not listed here. */
 export const SHIP_NUMBERS = [
   "px", "py", "x", "y", "vx", "vy", "ax", "ay", "impactX", "impactY", "angle", "anglePrecise", "thrust", "thrustMax",
-  "fuel", "shieldForce", "shieldDownPerTick", "explodeTick", "lives", "option", "optionTicks",
+  "fuel", "shieldForce", "shieldDownPerTick", "explodeTick", "lives", "kills", "deaths", "option", "optionTicks",
 ] as const;
 /** every boolean Ship field; packed into one number (bit i = SHIP_FLAGS[i]) */
 export const SHIP_FLAGS = ["shield", "landed", "rebound", "refueling", "fire", "fireDelay", "explode", "powerupDropped", "out"] as const;

@@ -27,6 +27,8 @@ export interface Ship {
   fire: boolean; fireDelay: boolean;
   explode: boolean; explodeTick: number;
   lives: number;
+  /** score, kept in every game type: kills = ships destroyed by this ship's bullets; deaths = times this ship exploded */
+  kills: number; deaths: number;
   /** held powerup (PU.*), ticks left, and whether this death has already dropped one */
   option: number; optionTicks: number; powerupDropped: boolean;
   /** true once the ship has run out of lives (stays dead). */
@@ -73,7 +75,7 @@ export function spawnShip(ship: Ship, p: Platform, t: Tunables): void {
 }
 
 export function createShip(level: LevelData, platformIndex: number, t: Tunables, lives = t.startLives): Ship {
-  const ship = { lives, out: false, bullets: [] as Bullet[], debris: [] as Debris[] } as Ship;
+  const ship = { lives, kills: 0, deaths: 0, out: false, bullets: [] as Bullet[], debris: [] as Debris[] } as Ship;
   for (let i = 0; i < MAX_BULLET_POOL; i++) ship.bullets.push({ x: 0, y: 0, px: 0, py: 0, dx: 0, dy: 0, free: true });
   for (let i = 0; i < DEBRIS_COUNT; i++)
     ship.debris.push({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ax: 0, ay: 0, impulsion: 0, angle: 0, active: false });
@@ -108,15 +110,34 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   for (const s of ships) warpShip(s, w.level);
   for (const s of ships) wrapShip(s, w.level);
 
-  if (!w.over && ships.length >= 2) {
-    const alive = ships.filter((s) => !s.out);
-    if (alive.length <= 1) { w.over = true; w.winner = alive.length === 1 ? ships.indexOf(alive[0]) : -1; }
+  if (!w.over) {
+    if (t.timeLimitTicks > 0) {
+      // timed game: the clock decides, on score (see timedWinner)
+      if (w.tick + 1 >= t.timeLimitTicks) { w.over = true; w.winner = timedWinner(ships); }
+    } else if (ships.length >= 2) {
+      const alive = ships.filter((s) => !s.out);
+      if (alive.length <= 1) { w.over = true; w.winner = alive.length === 1 ? ships.indexOf(alive[0]) : -1; }
+    }
   }
   if (w.over) w.overTick++;
   w.tick++;
 }
 
+/** Timed game result: most kills; a tie is broken by fewer deaths; still tied at the top is a draw (-1). */
+export function timedWinner(ships: Ship[]): number {
+  let best = -1, tied = false;
+  ships.forEach((s, i) => {
+    if (best < 0) { best = i; return; }
+    const b = ships[best];
+    if (s.kills > b.kills || (s.kills === b.kills && s.deaths < b.deaths)) { best = i; tied = false; }
+    else if (s.kills === b.kills && s.deaths === b.deaths) tied = true;
+  });
+  return tied ? -1 : best;
+}
+
+/** Destroy a ship. Counts one death (once per explosion). Kill credit is given by the caller (bullets only). */
 export function explodeShip(s: Ship): void {
+  if (!s.explode) s.deaths++;
   s.explode = true; s.thrust = 0; s.shield = false; s.fire = false;
 }
 
@@ -225,19 +246,19 @@ function pointHitsShip(m: ShipMasks, s: Ship, px: number, py: number): boolean {
   return b;
 }
 
-/** Returns true if ship `v` is killed by a bullet; mirrors collision_tir_ship. */
-function hitByBullet(w: World, vi: number): boolean {
+/** Mirrors collision_tir_ship. Returns the index of the ship whose bullet killed `vi`, or -1 if it survived. */
+function hitByBullet(w: World, vi: number): number {
   const v = w.ships[vi], m = w.masks[vi];
-  for (const a of w.ships) {
-    for (const b of a.bullets) {
+  for (let ai = 0; ai < w.ships.length; ai++) {
+    for (const b of w.ships[ai].bullets) {
       if (b.free || !pointHitsShip(m, v, b.x, b.y)) continue;
       b.free = true;
       const protecting = v.shield && v.shieldForce > 0;
       if (protecting && !v.landed) { v.impactX = b.dx; v.impactY = b.dy; } // B1: float, not truncated
-      return !protecting;
+      return protecting ? -1 : ai;
     }
   }
-  return false;
+  return -1;
 }
 
 function hitByDebris(w: World, vi: number): boolean {
@@ -276,8 +297,11 @@ function megaCollisionTest(w: World): void {
     const s = ships[i];
     if (!s.explode && hitByDebris(w, i)) explodeShip(s);
     // (DCA and back-shot hits are out of v1 / not yet implemented)
-    if (!s.explode && hitByBullet(w, i)) explodeShip(s);
-    else if (!s.explode && !s.landed && terrainCollision(s, w, i)) explodeShip(s);
+    const killer = s.explode ? -1 : hitByBullet(w, i);
+    if (killer >= 0) {
+      explodeShip(s);
+      if (killer !== i) ships[killer].kills++; // a bullet kill scores; hitting yourself does not (wall, debris and ramming never do)
+    } else if (!s.explode && !s.landed && terrainCollision(s, w, i)) explodeShip(s);
   }
   for (let i = 0; i < ships.length; i++) {
     for (let j = ships.length - 1; j > i; j--) {
@@ -388,8 +412,10 @@ function explosionStep(s: Ship, w: World): void {
   const t = w.tunables;
   if (s.explodeTick < t.respawnTicks) { s.explodeTick++; return; }
   const idx = w.ships.indexOf(s);
-  s.lives -= 1; // life is lost when the explosion finishes (as the original)
-  if (s.lives < 0) { s.out = true; return; }
+  if (t.timeLimitTicks === 0) {
+    s.lives -= 1; // life is lost when the explosion finishes (as the original); a timed game has no lives
+    if (s.lives < 0) { s.out = true; return; }
+  }
   const { lives, bullets, debris } = s;
   spawnShip(s, w.level.platforms[w.spawns[idx]], t);
   s.lives = lives; s.bullets = bullets; s.debris = debris;

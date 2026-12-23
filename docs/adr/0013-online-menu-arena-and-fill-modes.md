@@ -1,6 +1,6 @@
 # 13. Online menu, the always-on arena and empty-seat modes
 
-- Status: Accepted
+- Status: Accepted; the empty-seat modes superseded in part by 0015, the fixed-level endless arena by 0016
 - Date: 2026-12-22
 
 ## Context

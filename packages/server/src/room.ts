@@ -1,16 +1,19 @@
-import { BotState, MatchConfig, SkillName, World, botInput, createBot, createTunables, encodeWorld, step } from "@mayhem/core";
+import { BotState, MatchConfig, World, botInput, createBot, createTunables, encodeWorld, step } from "@mayhem/core";
 import {
-  Connection, ControlMessage, FillMode, Message, PROTOCOL_VERSION, Packet, decodeControl, decodeInputPacket, encodeControl,
+  Connection, ControlMessage, GameSettings, Message, PROTOCOL_VERSION, Packet, decodeControl, decodeInputPacket, encodeControl,
   encodeSnapshotFrame, packetType,
 } from "@mayhem/shared";
 
 export interface RoomOptions {
   code?: string;
-  /** public rooms are found by quick-match; private ones only by their code */
-  public?: boolean;
-  ships: number;
-  /** 1-based level number */
-  level: number;
+  /** the game's rules and seat types. Level 0 = random: a new level for every match */
+  settings: GameSettings;
+  /** how many levels exist (random and rotating pick from 1..levels) */
+  levels?: number;
+  /** pick the next level in order (1, 2, 3 ... then round again) instead of at random or a fixed one; the arena does this */
+  rotate?: boolean;
+  /** [0,1) for picking a random level */
+  random?: () => number;
   makeWorld: (c: MatchConfig) => World;
   seed?: () => number;
   /** ticks between snapshots (2 = 20 Hz) */
@@ -19,13 +22,8 @@ export interface RoomOptions {
   rematchAfterTicks?: number;
   /** inputs more than this many ticks ahead of the server are ignored */
   maxAhead?: number;
-  /** with fill `auto`: once a player is ready in a room that is not full, bots fill the empty seats after this many ticks */
-  fillAfterTicks?: number;
-  /** what happens when the room is not full (see FillMode) */
-  fill?: FillMode;
   /** always-on: starts at once with bots, never closes, and stands still while no human is in it */
   persistent?: boolean;
-  botSkill?: SkillName;
   /** called when the last human has left */
   onEmpty?: () => void;
 }
@@ -48,46 +46,70 @@ interface Seat {
  * One match room. It owns no timers and no sockets: the host calls `tick()` 40 times a second and hands new
  * connections to `connect()`, so the whole thing runs the same under a real server and in tests.
  *
- * Seats are filled by humans. A match starts when every seat is filled and ready, when the host says `go`, or when the
- * fill timer runs out; empty seats are played by bots. A human can join a running match by taking over a bot's seat,
- * and when a human leaves a bot takes the ship over. The room closes when the last human has gone.
+ * Each seat has a type (human, bot, any). The host (the lowest seated slot) starts the game with `go` once every human
+ * seat is filled and everyone present is ready; seats nobody holds are played by bots. After it starts a person can
+ * only take a seat of type `any` (over from its bot), and when a human leaves a bot takes the ship over. The room closes
+ * when the last human has gone.
  */
 export class Room {
   world: World | null = null;
   config: MatchConfig | null = null;
   readonly seats: Array<Seat | null>;
   readonly code: string;
-  readonly public: boolean;
+  readonly settings: GameSettings;
   private bots: Array<BotState | null>;
   private applied: number[];
-  private opts: Required<Omit<RoomOptions, "onEmpty" | "code" | "public">> & Pick<RoomOptions, "onEmpty">;
-  readonly fill: FillMode;
-  private fillTicks = 0;
-  private fillExpired = false;
+  private opts: Required<Omit<RoomOptions, "onEmpty" | "code" | "settings">> & Pick<RoomOptions, "onEmpty">;
   private goNow = false;
+  private currentLevel = 1;
   matches = 0;
 
   constructor(o: RoomOptions) {
     this.code = o.code ?? "";
-    this.public = o.public ?? false;
+    this.settings = { ...o.settings };
     this.opts = {
-      seed: () => (Math.random() * 4294967296) >>> 0, snapshotEvery: 2, rematchAfterTicks: 200, maxAhead: 120, fillAfterTicks: 0, fill: "auto", persistent: false,
-      botSkill: "normal", onEmpty: undefined,
-      ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)), // an undefined option keeps its default
+      seed: () => (Math.random() * 4294967296) >>> 0, snapshotEvery: 2, rematchAfterTicks: 200, maxAhead: 120, persistent: false, onEmpty: undefined,
+      levels: 6, rotate: false, random: Math.random,
+      ...Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== "settings" && k !== "code")), // an undefined option keeps its default
     } as typeof this.opts;
-    this.fill = this.opts.fill;
-    this.seats = new Array(o.ships).fill(null);
-    this.bots = new Array(o.ships).fill(null);
-    this.applied = new Array(o.ships).fill(0);
+    const n = this.settings.seats.length;
+    this.currentLevel = this.settings.level > 0 ? this.settings.level : this.randomLevel(0); // the level of the match now or next
+    this.seats = new Array(n).fill(null);
+    this.bots = new Array(n).fill(null);
+    this.applied = new Array(n).fill(0);
     if (this.opts.persistent) this.startMatch(); // all bots, until someone drops in
   }
 
   get have(): number { return this.seats.filter(Boolean).length; }
-  get ships(): number { return this.opts.ships; }
-  get level(): number { return this.opts.level; }
-  get open(): boolean { return this.have < this.opts.ships; }
-  /** the lowest seated slot may start the match early */
+  get ships(): number { return this.settings.seats.length; }
+  /** the level of the running match, or of the one that will start */
+  get level(): number { return this.currentLevel; }
+  /** a level other than `not` (when there is a choice) */
+  private randomLevel(not: number): number {
+    const n = this.opts.levels;
+    let l = 1 + Math.floor(this.opts.random() * n);
+    if (l === not && n > 1) l = (l % n) + 1;
+    return l;
+  }
+  /** the level for match number `this.matches` (0-based): the first uses the one chosen at creation, later ones change if asked to */
+  private nextLevel(): number {
+    if (this.matches === 0) return this.currentLevel;
+    if (this.opts.rotate) return (this.currentLevel % this.opts.levels) + 1;
+    return this.settings.level > 0 ? this.currentLevel : this.randomLevel(this.currentLevel);
+  }
+  /** a person could take a seat right now */
+  get open(): boolean { return this.pickSlot() >= 0; }
+  get started(): boolean { return this.world !== null; }
+  /** the lowest seated slot is the host: it starts the game */
   get host(): number { return this.seats.findIndex(Boolean); }
+  /** seats a person can take (human and any) */
+  get need(): number { return this.settings.seats.filter((t) => t !== "bot").length; }
+  private get humansFilled(): boolean { return this.settings.seats.every((t, i) => t !== "human" || !!this.seats[i]); }
+  /** every human seat is filled and everyone present is ready, so the host may start */
+  get canStart(): boolean {
+    const present = this.seats.filter((s): s is Seat => !!s);
+    return !this.world && present.length > 0 && this.humansFilled && present.every((s) => s.ready);
+  }
 
   /** A new connection; it becomes a player when it sends `hello`. */
   connect(conn: Connection): void {
@@ -97,12 +119,13 @@ export class Room {
 
   private send(c: Connection, m: ControlMessage): void { c.send(encodeControl(m)); }
   private seatOf(c: Connection): Seat | undefined { return this.seats.find((s) => s?.conn === c) ?? undefined; }
-  private newBot(): BotState { return createBot("hunter", this.opts.botSkill); }
+  private newBot(): BotState { return createBot("hunter", this.settings.skill); }
 
   private onClose(conn: Connection): void {
     const seat = this.seatOf(conn);
     if (!seat) return;
     this.seats[seat.slot] = null;
+    if (!this.humansFilled) this.goNow = false;
     if (this.have === 0 && !this.opts.persistent) { this.world = null; this.opts.onEmpty?.(); return; }
     if (this.world) { if (seat.active) this.bots[seat.slot] = this.newBot(); } // a bot takes the ship over
     else this.broadcastWait();
@@ -110,9 +133,10 @@ export class Room {
 
   private broadcastWait(): void {
     if (this.world) return;
-    const timing = this.fill === "auto" && this.opts.fillAfterTicks > 0 && this.seats.some((s) => s?.ready);
-    const fillMs = timing ? Math.max(0, (this.opts.fillAfterTicks - this.fillTicks) * 25) : null;
-    for (const s of this.seats) if (s) this.send(s.conn, { type: "wait", have: this.have, ships: this.opts.ships, fillMs, host: this.host, fill: this.fill });
+    const m: ControlMessage = {
+      type: "wait", seats: this.settings.seats, filled: this.seats.map(Boolean), have: this.have, need: this.need, host: this.host, canStart: this.canStart,
+    };
+    for (const s of this.seats) if (s) this.send(s.conn, m);
   }
 
   private onMessage(conn: Connection, d: Message): void {
@@ -129,9 +153,9 @@ export class Room {
         if (seat) return;
         if (m.protocol !== PROTOCOL_VERSION) { this.send(conn, { type: "error", message: "protocol mismatch" }); conn.close(); return; }
         const slot = this.pickSlot();
-        if (slot < 0) { this.send(conn, { type: "error", message: "room full" }); conn.close(); return; }
+        if (slot < 0) { this.send(conn, { type: "error", message: this.world ? "game already started" : "room full" }); conn.close(); return; }
         this.seats[slot] = { conn, slot, ready: false, active: false, buffer: new Map(), latestTick: -1, latestInput: 0, stats: { applied: 0, substituted: 0, late: 0 } };
-        this.send(conn, { type: "welcome", protocol: PROTOCOL_VERSION, slot, ships: this.opts.ships, level: this.opts.level, room: this.code });
+        this.send(conn, { type: "welcome", protocol: PROTOCOL_VERSION, slot, ships: this.ships, level: this.level, room: this.code, seats: this.settings.seats });
         this.broadcastWait();
         break;
       }
@@ -141,7 +165,7 @@ export class Room {
         if (this.world) this.activate(seat); else { this.broadcastWait(); this.maybeStart(); }
         break;
       case "go":
-        if (seat && seat.slot === this.host && !this.world && this.fill !== "none") { this.goNow = true; this.maybeStart(); }
+        if (seat && seat.slot === this.host && !this.world && this.humansFilled) { this.goNow = true; this.maybeStart(); }
         break;
       case "ping": this.send(conn, { type: "pong", t: m.t, tick: this.world?.tick ?? 0 }); break;
       case "bye": conn.close(); break;
@@ -163,33 +187,36 @@ export class Room {
     });
   }
 
-  /** A free seat; in a running match one whose ship is still alive (most lives first), since a dead ship is no fun. */
+  /**
+   * A free seat a person may take. Before the game starts: human seats first, then any. Once it runs: only `any` seats,
+   * the one whose ship is still alive with the most lives first, since a dead ship is no fun. -1 if there is none.
+   */
   private pickSlot(): number {
-    const free = this.seats.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
-    if (!this.world || free.length === 0) return free[0] ?? -1;
-    const w = this.world;
+    const w = this.world, types = this.settings.seats;
+    const free = this.seats.map((s, i) => (s || types[i] === "bot" || (w && types[i] !== "any") ? -1 : i)).filter((i) => i >= 0);
+    if (!w) return free.sort((a, b) => Number(types[a] === "any") - Number(types[b] === "any") || a - b)[0] ?? -1;
     free.sort((a, b) => Number(w.ships[a].out) - Number(w.ships[b].out) || w.ships[b].lives - w.ships[a].lives || a - b);
-    return free[0];
+    return free[0] ?? -1;
   }
 
-  /** Start the first match once everyone present is ready and the room is full, the host said go, or the fill timer ran out. */
+  /** Start the first match when the host has said go and every human seat is filled and everyone present is ready. */
   private maybeStart(): void {
-    if (this.world) return;
-    const present = this.seats.filter((s): s is Seat => !!s);
-    if (present.length === 0 || present.some((s) => !s.ready)) return;
-    if (present.length === this.opts.ships || this.goNow || this.fillExpired) this.startMatch();
+    if (this.canStart && this.goNow) this.startMatch();
   }
 
   private botFlags(): boolean[] { return this.seats.map((s) => !s?.active); }
 
   private startMatch(): void {
-    const n = this.opts.ships;
-    const config: MatchConfig = { level: this.opts.level, ships: n, spawns: Array.from({ length: n }, (_, i) => i), seed: this.opts.seed(), tunables: createTunables() };
+    const n = this.ships, g = this.settings;
+    this.currentLevel = this.nextLevel();
+    const tunables = createTunables();
+    tunables.startLives = g.lives; tunables.wallCollision = g.wallCollision; tunables.timeLimitTicks = g.minutes * 60 * 40;
+    const config: MatchConfig = { level: this.level, ships: n, spawns: Array.from({ length: n }, (_, i) => i), seed: this.opts.seed(), tunables };
     this.config = config;
     this.world = this.opts.makeWorld(config);
     this.applied.fill(0);
     this.matches++;
-    this.goNow = false; this.fillExpired = false; this.fillTicks = 0;
+    this.goNow = false;
     for (let i = 0; i < n; i++) {
       const s = this.seats[i];
       s?.buffer.clear();
@@ -211,13 +238,7 @@ export class Room {
   /** Advance by one tick (call at 40 Hz). */
   tick(): void {
     const w = this.world;
-    if (!w) {
-      if (this.fill === "auto" && this.opts.fillAfterTicks > 0 && !this.fillExpired && this.seats.some((s) => s?.ready)) {
-        if (++this.fillTicks >= this.opts.fillAfterTicks) { this.fillExpired = true; this.maybeStart(); }
-        else if (this.fillTicks % 40 === 0) this.broadcastWait();
-      }
-      return;
-    }
+    if (!w) return; // waiting in the lobby: nothing runs until the host starts
     if (this.opts.persistent && !this.seats.some((s) => s?.active)) return; // nobody is watching: stand still
     const t = w.tick;
     const inputs = this.seats.map((s, i) => {

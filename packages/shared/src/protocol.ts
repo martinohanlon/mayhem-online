@@ -1,4 +1,4 @@
-import type { MatchConfig } from "@mayhem/core";
+import type { MatchConfig, SkillName } from "@mayhem/core";
 
 // Wire protocol between client and server (DESIGN §5.3). Nothing here touches a socket: it is only the message
 // shapes and their byte layouts, so client, server and tests share one definition.
@@ -8,38 +8,72 @@ import type { MatchConfig } from "@mayhem/core";
 //   * snapshot frames: binary, server -> client, ~20 Hz (full world snapshot from @mayhem/core's encodeWorld)
 // All multi-byte numbers are little-endian.
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 6;
 
 /**
- * What happens when a room is not full: `auto` bots fill the empty seats after a countdown, `host` the host starts the match
- * (with bots in the empty seats) when ready, `none` it waits for humans only.
+ * Who may play a seat: `human` is reserved for a person (the game cannot start until one has taken it), `bot` is always a
+ * bot, `any` is open to a person who arrives before the host starts (or later, mid-match), and a bot plays it if nobody does.
  */
-export type FillMode = "auto" | "host" | "none";
+export type SeatType = "human" | "bot" | "any";
 
-/** How a client wants to join: the always-on arena, quick-match a public room, create a private one, or join one by its code. */
+/** The rules of a hosted game (DESIGN §13.2, Start game menu). Seat 0 is the host and is always human. */
+export interface GameSettings {
+  seats: SeatType[];
+  skill: SkillName;
+  /** 1-based level; 0 = random (the server picks one when it makes the room) */
+  level: number;
+  /** lives each (0-19), used by lives games */
+  lives: number;
+  /** 0 = a lives game; 2, 5 or 10 = a timed game of that many minutes */
+  minutes: number;
+  wallCollision: boolean;
+}
+
+export const TIMED_MINUTES = [2, 5, 10];
+const SEAT_TYPES: SeatType[] = ["human", "bot", "any"];
+const SKILL_LIST: SkillName[] = ["easy", "normal", "hard"];
+const int = (v: unknown, lo: number, hi: number, dflt: number): number =>
+  (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : dflt);
+
+/** Fill in defaults and clamp anything a client sent, so the server never trusts the request. */
+export function normalizeSettings(s: Partial<GameSettings> | undefined, levels = 6): GameSettings {
+  const n = int(s?.seats?.length, 2, 4, 2);
+  const seats: SeatType[] = Array.from({ length: n }, (_, i) => {
+    const t = s?.seats?.[i];
+    return i === 0 ? "human" : SEAT_TYPES.includes(t as SeatType) ? (t as SeatType) : "any";
+  });
+  return {
+    seats,
+    skill: SKILL_LIST.includes(s?.skill as SkillName) ? (s!.skill as SkillName) : "normal",
+    level: int(s?.level, 0, levels, 0),
+    lives: int(s?.lives, 0, 19, 10),
+    minutes: TIMED_MINUTES.includes(s?.minutes as number) ? (s!.minutes as number) : 0,
+    wallCollision: s?.wallCollision !== false,
+  };
+}
+
+/** How a client wants to join: the always-on arena, host a game with these settings, or join one by its code. */
 export interface JoinRequest {
-  mode?: "quick" | "create" | "join" | "arena";
-  /** how a quick/create room fills empty seats (default: quick `auto`, create `host`) */
-  fill?: FillMode;
+  mode?: "create" | "join" | "arena";
   /** join: the room code */
   room?: string;
-  /** quick/create: seats (2-4) and 1-based level; quick-match only pairs players who ask for the same */
-  ships?: number;
-  level?: number;
+  /** create: the game's rules */
+  settings?: Partial<GameSettings>;
 }
 
 export type ControlMessage =
   | ({ type: "hello"; protocol: number; name?: string } & JoinRequest)
   /** server -> client: you are `slot` of `ships` in room `room`; the match will be on `level` (1-based), so load it now */
-  | { type: "welcome"; protocol: number; slot: number; ships: number; level: number; room: string }
+  | { type: "welcome"; protocol: number; slot: number; ships: number; level: number; room: string; seats: SeatType[] }
   /**
-   * server -> client: no match running yet. `have` of `ships` seats are filled; `fillMs` is how long until bots fill the
-   * empty seats (null: not counting down yet); `host` is the slot that may send `go`.
+   * server -> client: no match running yet. `filled[i]` says a person holds seat i; `have` people of the `need` seats a
+   * person can take (human and any) are here; `host` is the slot that may send `go`; `canStart` is true when every human
+   * seat is filled and everyone present is ready (empty `any` seats then get bots).
    */
-  | { type: "wait"; have: number; ships: number; fillMs: number | null; host: number; fill: FillMode }
+  | { type: "wait"; seats: SeatType[]; filled: boolean[]; have: number; need: number; host: number; canStart: boolean }
   /** client -> server: level loaded and clock synced, ready to play */
   | { type: "ready" }
-  /** client (host) -> server: start now, bots fill the empty seats */
+  /** client (host) -> server: start the game (bots take the seats nobody has) */
   | { type: "go" }
   /**
    * server -> client: you are in the match. `tick` is the server's current tick (0 for a new match; later when you take

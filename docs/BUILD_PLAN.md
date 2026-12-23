@@ -4,7 +4,7 @@ It refines the phases in [DESIGN.md §8](DESIGN.md) into milestones that can eac
 
 ## Where we are
 
-Done: milestones 1 and 2, and milestone 3 (online play with rooms, the arena, bot fill and a container image) apart from Martin's gate play-test. Next: milestone 4 (mobile).
+Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbies, a rolling timed arena, game modes and scoring, the new menu flow of [DESIGN §13](DESIGN.md), a scoreboard and a container image: items 3.1 to 3.13). Next: Martin's M3 gate play-test (walk every path in the DESIGN §13.2 tables), then milestone 4 (mobile).
 
 ## Milestone 1 — Complete the local game (web, 1 device)
 
@@ -51,14 +51,22 @@ Built and tested end to end (virtual-clock tests, real WebSockets with headless 
 | 3.6 | Network debug overlay: ping, jitter, correction size; lag/loss simulator | S | done (bottom line in `?online`; `?lag= &jitter= &loss=`) |
 | 3.7 | Container image for the small local host (decision: start local) | S | done (`Dockerfile`; one container serves client and sockets on one port; built and run here, CI job added but not run) |
 | 3.8 | Play-test follow-ups: menu way in and out (Play online, online menu on Esc), empty-seat modes (auto / host / humans only), the always-on arena ([ADR 0013](adr/0013-online-menu-arena-and-fill-modes.md)); bots no longer crash by tilting over their own pad on take-off | M | done |
+| 3.9 | **Game modes and scoring in the core** ([DESIGN §13.1](DESIGN.md)): per-ship kills and deaths (kill credit by bullet owner), a time limit (`timeLimitTicks` tunable, so it travels in the match config), lives as today; snapshot format 2 and protocol 5. No Kills mode (decided). Winner of a timed game: most kills, then fewer deaths, else a draw. Core only: the menu choice is 3.12, the scoreboard 3.13 | M | done ([ADR 0014](adr/0014-game-modes-and-scoring.md)): 106 core tests, golden logs regenerated |
+| 3.10 | **Lobby with seat types**: the host chooses when to start; per-seat human, bot or any; remove quick-match rooms and the auto and humans-only fill modes; protocol bump | M | done ([ADR 0015](adr/0015-lobby-host-start-and-seat-types.md)): protocol 6; the host sets players, seat types, bot difficulty, level (random is picked when the room is made), Lives or Time, lives, wall collision; a basic Host a game screen and lobby screen stand in until 3.12; 25 server tests, and a real-server smoke test |
+| 3.11 | **Arena as a rolling 5 minute timed game with rotating maps**: the server rotates levels and the client loads the level when a match starts, not only at the welcome | M | done ([ADR 0016](adr/0016-rolling-timed-arena-and-per-match-level.md)): the arena is a 5 minute timed game that moves to the next map every match; random hosted games pick a new level each match; the client loads the new level when `start` names it (3 new server tests) |
+| 3.12 | **Menu rebuild** to the tables in [DESIGN §13.2](DESIGN.md): Main, Online play, Start game, Lobby (code, copy link, seat count, host Start), an in-game Esc menu, a real code-entry field instead of `prompt()`. Keyboard and touch use the same flow (moved from 5.1) | M–L | done: the menus follow the DESIGN §13.2 tables (Main, Online play, Start game shared by local and host, Join with a real text field, Lobby with code, copy link, seat list and host Start, a game menu on Esc, Settings with Controls, Credits placeholder); Local play is hidden on phones; a failed join returns to the menu with Esc; `tools/e2e-menu.mjs` drives it in headless Edge (30 checks) |
+| 3.13 | **Scoreboard**: one line across the top, lives or kills and deaths per ship, plus the clock in timed games | S | done, then revised after play-testing: online a strip across the top of your one view (no minimap), local in the middle column (clock above the minimap, scores below); bigger text; a large centred winner panel; Game type is Lives or Time with the time length as its own option (2 minutes default) |
+| 3.14 | **Proximity sound online** (moved up from 5.7: it gives a sense of where people are): other ships' engines, shields, shots and explosions get quieter with distance and are silent beyond 500 px (shots carry further, 800 px), panned to the side they are on; your own ship is full and centred; local play is unchanged | S | done: `proximity()` in `shared` (4 tests), a mixer channel per ship in `audio.ts`, `listener` set online; checked in the arena by `tools/e2e-menu.mjs`. Tune `HEAR_DISTANCE` and `SHOT_HEAR_DISTANCE` by ear |
+
+Order: 3.9, then 3.10 and 3.11 (server side), then 3.12 and 3.13 (what the player sees). The open questions in [DESIGN §13.4](DESIGN.md) are settled (2026-12-23).
 
 How to try it: `pnpm dev:server`, `pnpm dev`, then open `http://localhost:5173/?online` in two browser windows (a lone window gets a bot after 10 s; `&lag=100&loss=5` simulates a bad link on that window). Or `docker build -t mayhem-online .` and `docker run -p 8787:8787 mayhem-online`, then `http://localhost:8787/?online`.
 
-Gate: Martin plays across a real network with simulated 100 ms and 5% loss; own-ship feel stays close to local. Bullet hit fairness is judged here. Add lag compensation only if it is poor.
+Gate: Martin plays across a real network with simulated 100 ms and 5% loss; own-ship feel stays close to local. Bullet hit fairness is judged here. Add lag compensation only if it is poor. The new flow is also part of the gate: Martin walks every path in the menu tables (Quick play, Local play, Host, Join, in-game Esc).
 
 ## Milestone 4 — Mobile (single player)
 
-Goal: portrait, touch, solo against bots. Local multiplayer stays web only.
+Goal: portrait, touch, solo against bots. Local multiplayer stays web only. On a phone the way in is Quick play (and hosting or joining a game); Local play is hidden ([DESIGN §13.4](DESIGN.md), question 8).
 
 - 4.1 Portrait layout and the viewport size, which is still to be discovered. Keep it a tunable. (M)
 - 4.2 Touch controls: thrust, rotate, fire and shield; design and tune by feel. (M–L)
@@ -70,13 +78,13 @@ Gate: Martin plays a full bot match on a phone.
 
 ## Milestone 5 — Polish and launch (non-commercial)
 
-- 5.1 Extend the menu (from 1.6) with lobby, settings, name entry. (M)
+- 5.1 *(moved to 3.12; name entry is dropped from the flow for now)*
 - 5.2 Music and new OSS sound assets to replace the originals where wanted; visual refresh of art, with Lee. (L)
 - 5.3 Reconnect/rejoin; spectators (the snapshot stream already serves them). (M)
 - 5.4 Day-2 features, only if wanted: matchmaking, leaderboards, chat/emotes. (L)
 - 5.5 Hosting decision and deployment; store submission if we go that way. (M)
-- 5.7 Proximity sound: other ships' engines, shots and explosions get quieter with distance and are not heard when far away (from the play-test; needs per-source volume in `audio.ts`). (S–M)
 - 5.6 Licence and credits pass: OSS licence for the repo, asset provenance, the original's shareware status noted. (S)
+- 5.7 *(moved up and done as 3.14: proximity sound)*
 
 ## Cross-cutting, from now on
 

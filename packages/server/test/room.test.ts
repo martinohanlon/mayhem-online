@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { Input, hashWorld } from "@mayhem/core";
 import { ClientSession, Connection, PROTOCOL_VERSION, decodeControl, encodeControl, encodeInputPacket, memoryPair } from "@mayhem/shared";
 import { Room } from "../src";
+import { SeatType, normalizeSettings } from "@mayhem/shared";
 import { link, makeGame } from "./harness";
 import { worldFromConfig } from "../../core/test/helpers";
 
+const roomOf = (seats: SeatType[] = ["human", "any"]) => new Room({ settings: normalizeSettings({ seats, level: 1 }), makeWorld: worldFromConfig });
 const tap = (t: number) => (Math.floor(t / 50) % 3 === 0 ? Input.THRUST : 0) | (Math.floor(t / 37) % 2 ? Input.LEFT : Input.RIGHT) | (t % 20 === 0 ? Input.FIRE : 0);
 
 describe("room", () => {
@@ -23,7 +25,7 @@ describe("room", () => {
   });
 
   it("rejects a client with the wrong protocol version", () => {
-    const room = new Room({ ships: 2, level: 1, makeWorld: worldFromConfig });
+    const room = roomOf();
     const [a, b] = memoryPair();
     const got: string[] = [];
     b.onMessage = (d) => { if (typeof d === "string") got.push(decodeControl(d).type); };
@@ -34,7 +36,7 @@ describe("room", () => {
   });
 
   it("survives garbage from a client", () => {
-    const room = new Room({ ships: 2, level: 1, makeWorld: worldFromConfig });
+    const room = roomOf();
     const [a, b] = memoryPair();
     room.connect(a);
     b.send("not json"); b.send(new Uint8Array([1, 2, 3])); b.send(new Uint8Array([9]));
@@ -45,12 +47,16 @@ describe("room", () => {
   });
 
   it("applies an input on the tick it is addressed to, and holds the last input when one is missing", () => {
-    const room = new Room({ ships: 2, level: 1, makeWorld: worldFromConfig });
+    const room = roomOf();
     const ends: Connection[] = [];
     for (let i = 0; i < 2; i++) {
       const [a, b] = memoryPair(); room.connect(a); ends.push(b);
       b.send(encodeControl({ type: "hello", protocol: PROTOCOL_VERSION })); b.send(encodeControl({ type: "ready" }));
     }
+    expect(room.world).toBeNull(); // a full, ready room still waits for the host
+    ends[1].send(encodeControl({ type: "go" }));
+    expect(room.world).toBeNull(); // only the host may start it
+    ends[0].send(encodeControl({ type: "go" }));
     expect(room.world).not.toBeNull();
     // ship 0: thrust only for tick 0; then silence (held)
     const py0 = room.world!.ships[0].py;

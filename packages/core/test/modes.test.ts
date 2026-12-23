@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explodeShip, step } from "../src";
+import { Input, createTunables, explodeShip, step, timedWinner } from "../src";
 import { loadWorld } from "./helpers";
 
 const run = (w: ReturnType<typeof loadWorld>, n: number) => { for (let i = 0; i < n; i++) step(w, new Array(w.ships.length).fill(0)); };
@@ -63,5 +63,118 @@ describe("match modes (as the original)", () => {
     };
     expect(hit(true)).toBe(true);
     expect(hit(false)).toBe(false);
+  });
+
+  it("explodeShip counts one death per explosion", () => {
+    const w = loadWorld(2);
+    explodeShip(w.ships[0]); explodeShip(w.ships[0]);
+    expect(w.ships[0].deaths).toBe(1);
+    expect(w.ships[0].kills).toBe(0);
+  });
+});
+
+describe("kills and deaths (3.9)", () => {
+  // ship 0 sits on its pad facing up; ship 1 is placed in the line of fire a few px above
+  const duel = () => {
+    const w = loadWorld(2);
+    const a = w.ships[0], b = w.ships[1];
+    b.landed = false; b.x = b.px = a.x; b.y = b.py = a.y - 60; b.vx = b.vy = 0;
+    return { w, a, b };
+  };
+  const fire = (w: ReturnType<typeof loadWorld>, n: number) => {
+    for (let i = 0; i < n; i++) step(w, [i === 0 ? Input.FIRE : 0, 0]);
+  };
+
+  it("a bullet kill gives the shooter a kill and the victim a death", () => {
+    const { w, a, b } = duel();
+    fire(w, 30);
+    expect(b.explode).toBe(true);
+    expect(a.kills).toBe(1);
+    expect(b.deaths).toBe(1);
+    expect(a.deaths).toBe(0);
+  });
+
+  it("a shielded ship survives the bullet: no kill, no death", () => {
+    const { w, a, b } = duel();
+    b.shieldForce = w.tunables.maxShield;
+    for (let i = 0; i < 30; i++) { b.shield = true; step(w, [i === 0 ? Input.FIRE : 0, Input.SHIELD]); }
+    expect(b.explode).toBe(false);
+    expect(a.kills).toBe(0);
+    expect(b.deaths).toBe(0);
+  });
+
+  it("ramming is a death for both and a kill for nobody", () => {
+    const w = loadWorld(2);
+    const a = w.ships[0], b = w.ships[1];
+    a.landed = b.landed = false; b.x = b.px = a.x; b.y = b.py = a.y;
+    step(w, [0, 0]);
+    expect(a.explode && b.explode).toBe(true);
+    expect([a.kills, b.kills, a.deaths, b.deaths]).toEqual([0, 0, 1, 1]);
+  });
+
+  it("a wall crash is a death and no kill", () => {
+    const w = loadWorld(2);
+    const s = w.ships[0];
+    s.landed = false; s.angle = s.anglePrecise = 90; s.vx = 0; s.vy = 4; s.y = s.py = s.y - 3;
+    run(w, 20);
+    expect(s.deaths).toBeGreaterThanOrEqual(1);
+    expect(w.ships[1].kills).toBe(0);
+  });
+
+  it("kills and deaths survive a respawn", () => {
+    const { w, a, b } = duel();
+    b.lives = 5;
+    fire(w, 30);
+    run(w, after(w));
+    expect(b.explode).toBe(false);
+    expect(a.kills).toBe(1);
+    expect(b.deaths).toBe(1);
+  });
+});
+
+describe("timed game (3.9)", () => {
+  const timed = (ticks: number, ships = 2) => {
+    const t = createTunables(); t.timeLimitTicks = ticks;
+    return loadWorld(ships, undefined, 1, 1, t);
+  };
+
+  it("ends when the clock runs out, not before", () => {
+    const w = timed(100);
+    run(w, 99);
+    expect(w.over).toBe(false);
+    run(w, 1);
+    expect(w.over).toBe(true);
+    expect(w.tick).toBe(100);
+  });
+
+  it("deaths never put a ship out: it respawns for ever", () => {
+    const w = timed(2000);
+    w.ships[1].lives = 0;
+    for (let n = 0; n < 4; n++) { explodeShip(w.ships[1]); run(w, after(w)); }
+    expect(w.ships[1].out).toBe(false);
+    expect(w.ships[1].explode).toBe(false);
+    expect(w.ships[1].deaths).toBe(4);
+    expect(w.over).toBe(false);
+  });
+
+  it("winner: most kills; a tie goes to fewer deaths; still tied is a draw", () => {
+    const w = timed(1, 3);
+    const [a, b, c] = w.ships;
+    a.kills = 2; b.kills = 3; c.kills = 1;
+    expect(timedWinner(w.ships)).toBe(1);
+    a.kills = 3; a.deaths = 4; b.deaths = 2;
+    expect(timedWinner(w.ships)).toBe(1);
+    a.deaths = 2;
+    expect(timedWinner(w.ships)).toBe(-1);
+    c.kills = 9;
+    expect(timedWinner(w.ships)).toBe(2);
+  });
+
+  it("the match result is the score at the final tick", () => {
+    const w = timed(5);
+    w.ships[0].kills = 1;
+    run(w, 5);
+    expect(w.over).toBe(true);
+    expect(w.winner).toBe(0);
   });
 });

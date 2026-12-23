@@ -19,5 +19,8 @@ Not every choice needs an ADR: feel and tuning live in tunables and play-testing
 | [0009](0009-no-original-comparison-harness.md) | Drop the original-vs-fixed toggles and golden traces against the C++ original | Accepted |
 | [0010](0010-bots-obey-human-input-limits.md) | Bots may only produce inputs a human could | Accepted |
 | [0011](0011-server-authoritative-netcode.md) | Server-authoritative netcode with whole-world client prediction over WebSocket | Accepted |
-| [0012](0012-rooms-quick-match-and-bot-fill.md) | Rooms, quick-match and bot fill | Accepted |
-| [0013](0013-online-menu-arena-and-fill-modes.md) | Online menu, the always-on arena and empty-seat modes | Accepted |
+| [0012](0012-rooms-quick-match-and-bot-fill.md) | Rooms, quick-match and bot fill | Accepted; quick-match and fill timer superseded by 0015 |
+| [0013](0013-online-menu-arena-and-fill-modes.md) | Online menu, the always-on arena and empty-seat modes | Accepted; empty-seat modes superseded by 0015, fixed-level endless arena by 0016 |
+| [0014](0014-game-modes-and-scoring.md) | Game modes (Lives, Time) and per-ship kills and deaths | Accepted |
+| [0015](0015-lobby-host-start-and-seat-types.md) | Lobby with host start and seat types (human, bot, any) | Accepted |
+| [0016](0016-rolling-timed-arena-and-per-match-level.md) | Rolling 5 minute timed arena and the level chosen per match | Accepted |

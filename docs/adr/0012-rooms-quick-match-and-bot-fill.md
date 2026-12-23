@@ -1,6 +1,6 @@
 # 12. Rooms, quick-match and bot fill
 
-- Status: Accepted
+- Status: Accepted; quick-match and the fill timer superseded in part by 0015
 - Date: 2026-12-22
 
 ## Context

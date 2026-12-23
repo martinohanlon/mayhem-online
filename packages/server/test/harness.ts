@@ -1,4 +1,4 @@
-import { Connection, LinkOptions, memoryPair, troubledConnection, linkRng, ClientSession } from "@mayhem/shared";
+import { Connection, LinkOptions, SeatType, memoryPair, troubledConnection, linkRng, ClientSession, normalizeSettings } from "@mayhem/shared";
 import { MatchConfig, World, hashWorld } from "@mayhem/core";
 import { Room } from "../src";
 import { loadWorld, worldFromConfig } from "../../core/test/helpers";
@@ -36,10 +36,10 @@ export interface Game {
 }
 
 /** A room and N clients wired through simulated links, on a virtual clock. Server ticks every 25 ms, clients update every 16 ms. */
-export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lead?: number; makeWorld?: (c: MatchConfig) => World } = {}): Game {
+export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lead?: number; makeWorld?: (c: MatchConfig) => World; seats?: SeatType[]; autoGo?: boolean } = {}): Game {
   const clock = new VirtualClock();
   const rng = linkRng(opts.seed ?? 1);
-  const room = new Room({ ships: n, level: 1, makeWorld: opts.makeWorld ?? worldFromConfig, seed: () => 7 });
+  const room = new Room({ settings: normalizeSettings({ seats: opts.seats ?? new Array(n).fill("any"), level: 1 }), makeWorld: opts.makeWorld ?? worldFromConfig, seed: () => 7 });
   const inputs: Array<(tick: number) => number> = Array.from({ length: n }, () => () => 0);
   const clients: ClientSession[] = [];
   for (let i = 0; i < n; i++) {
@@ -53,7 +53,7 @@ export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lea
     clients.push(c);
   }
   const serverHashes = new Map<number, string>();
-  let nextServer = 0, nextClient = 0;
+  let nextServer = 0, nextClient = 0, went = false;
   const game: Game = {
     clock, room, clients, inputs, serverHashes,
     run(ms) {
@@ -62,7 +62,13 @@ export function makeGame(n: number, trouble: Trouble, opts: { seed?: number; lea
         const step = Math.min(4, end - clock.now);
         clock.advanceTo(clock.now + step);
         while (nextServer <= clock.now) { room.tick(); if (room.world) serverHashes.set(room.world.tick, hashWorld(room.world)); nextServer += 25; }
-        while (nextClient <= clock.now) { for (const c of clients) c.update(); nextClient += 16; }
+        while (nextClient <= clock.now) {
+          for (const c of clients) c.update();
+          // the host presses start as soon as the lobby allows it
+          const host = clients.find((c) => c.slot === room.host); // jitter can seat the clients in either order
+          if (opts.autoGo !== false && !went && host?.state === "waiting" && room.canStart) { went = true; host.startNow(); }
+          nextClient += 16;
+        }
       }
     },
   };

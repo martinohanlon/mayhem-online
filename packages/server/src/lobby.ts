@@ -1,5 +1,5 @@
 import { MatchConfig, SkillName, World } from "@mayhem/core";
-import { Connection, ControlMessage, FillMode, Message, PROTOCOL_VERSION, decodeControl, encodeControl } from "@mayhem/shared";
+import { Connection, ControlMessage, Message, PROTOCOL_VERSION, decodeControl, encodeControl, normalizeSettings } from "@mayhem/shared";
 import { Room } from "./room";
 
 export interface LobbyOptions {
@@ -7,30 +7,33 @@ export interface LobbyOptions {
   /** number of levels available */
   levels?: number;
   maxRooms?: number;
-  /** see RoomOptions.fillAfterTicks */
-  fillAfterTicks?: number;
+  /** bot skill in the arena (hosted games choose their own) */
   botSkill?: SkillName;
   seed?: () => number;
   /** room code generator (tests pass a fixed one) */
   makeCode?: () => string;
-  /** an always-on public room, joined with mode "arena" (code ARENA): 4 ships on this level, a match always running */
+  /** picks a random level for "random": returns [0,1) */
+  random?: () => number;
+  /** an always-on public room, joined with mode "arena" (code ARENA): 4 ships on this level, a match always running, 5 minutes each, the map changing every match */
   arena?: { level: number } | null;
 }
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: they look like 1 and 0
 const randomCode = (): string => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join("");
-const clamp = (v: unknown, lo: number, hi: number, dflt: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : dflt);
 
-/** Finds or makes the room for each new connection: quick-match, create a private room, or join by code. */
+/** Makes the room for each new connection: create a hosted game, join one by its code, or drop into the arena. */
 export class Lobby {
   readonly rooms = new Map<string, Room>();
   private o: Required<Omit<LobbyOptions, "botSkill" | "seed" | "arena">> & Pick<LobbyOptions, "botSkill" | "seed" | "arena">;
   private arena: Room | null = null;
 
   constructor(o: LobbyOptions) {
-    this.o = { levels: 6, maxRooms: 100, fillAfterTicks: 400, makeCode: randomCode, ...o };
+    this.o = { levels: 6, maxRooms: 100, makeCode: randomCode, random: Math.random, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) } as typeof this.o; // an undefined option keeps its default
     if (o.arena) {
-      this.arena = new Room({ code: "ARENA", public: false, persistent: true, ships: 4, level: o.arena.level, makeWorld: o.makeWorld, botSkill: o.botSkill, seed: o.seed });
+      const settings = normalizeSettings({ seats: ["human", "any", "any", "any"], level: o.arena.level, skill: o.botSkill }, this.o.levels);
+      settings.seats[0] = "any";
+      settings.minutes = 5; // a rolling 5 minute timed game; the map changes every match
+      this.arena = new Room({ code: "ARENA", persistent: true, rotate: true, levels: this.o.levels, settings, makeWorld: o.makeWorld, seed: o.seed });
       this.rooms.set("ARENA", this.arena);
     }
   }
@@ -57,8 +60,6 @@ export class Lobby {
   }
 
   private route(conn: Connection, m: Extract<ControlMessage, { type: "hello" }>): Room | null {
-    const ships = clamp(m.ships, 2, 4, 2), level = clamp(m.level, 1, this.o.levels, 1);
-    const fill: FillMode = m.fill === "auto" || m.fill === "host" || m.fill === "none" ? m.fill : m.mode === "create" ? "host" : "auto";
     if (m.mode === "arena") {
       if (!this.arena) { this.fail(conn, "no arena on this server"); return null; }
       if (!this.arena.open) { this.fail(conn, "arena full"); return null; }
@@ -67,21 +68,15 @@ export class Lobby {
     if (m.mode === "join") {
       const room = this.rooms.get(String(m.room ?? "").toUpperCase());
       if (!room) { this.fail(conn, "room not found"); return null; }
-      if (!room.open) { this.fail(conn, "room full"); return null; }
+      if (!room.open) { this.fail(conn, room.started ? "game already started" : "room full"); return null; }
       return room;
     }
-    if (m.mode !== "create") { // quick-match: the fullest open public room asking for the same game
-      let best: Room | null = null;
-      for (const r of this.rooms.values()) if (r.public && r.open && r.ships === ships && r.level === level && r.fill === fill && (!best || r.have > best.have)) best = r;
-      if (best) return best;
-    }
+    if (m.mode !== "create") { this.fail(conn, "say whether to create or join a game"); return null; }
     if (this.rooms.size >= this.o.maxRooms) { this.fail(conn, "server full"); return null; }
+    const settings = normalizeSettings(m.settings, this.o.levels);
     let code = this.o.makeCode();
     while (this.rooms.has(code)) code = this.o.makeCode();
-    const room = new Room({
-      code, public: m.mode !== "create", fill, ships, level, makeWorld: this.o.makeWorld, fillAfterTicks: this.o.fillAfterTicks,
-      botSkill: this.o.botSkill, seed: this.o.seed, onEmpty: () => { this.rooms.delete(code); },
-    });
+    const room = new Room({ code, settings, levels: this.o.levels, random: this.o.random, makeWorld: this.o.makeWorld, seed: this.o.seed, onEmpty: () => { this.rooms.delete(code); } });
     this.rooms.set(code, room);
     return room;
   }

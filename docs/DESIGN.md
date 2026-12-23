@@ -293,6 +293,94 @@ Preserving the feel is the risk. Proposed:
 - Changes are small and described in terms of what Martin should notice ("landing window now ±20°"), so feedback maps to a change.
 - Golden-trace tests protect the settled behaviour once Martin signs it off; regressions in feel are then caught automatically.
 
+## 13. Game modes, scoring and menu flow (agreed 2026-12-23)
+
+This section is the source of truth for what the player sees and how a match is scored. It replaces the menus built so far (a flat local menu plus a Play online screen), which were disjointed. How it is built is in [BUILD_PLAN.md](BUILD_PLAN.md) (3.9 to 3.13); each decision that is hard to reverse gets an ADR.
+
+### 13.1 Game modes
+
+| Mode | Settings | The match ends when | Respawn |
+|---|---|---|---|
+| **Lives** (as today) | 0 to 19 lives each | one ship is left standing (simultaneous finish is a draw) | until lives run out |
+| **Time** | 2, 5 or 10 minutes | the clock runs out; most kills wins, a tie goes to fewer deaths, still tied is a draw | always |
+
+A first-to-N Kills mode was considered and left out for now (decided 2026-12-23).
+
+Every ship keeps **kills** and **deaths** in every mode. Wall collision stays an on/off setting (default on).
+
+**Scoreboard** (revised 2026-12-23 after play-testing): Lives mode shows lives left per ship; Time mode shows kills and deaths per ship and the time left. **Online** (one view, phone-sized): one strip across the top of your view, your own ship marked, and no minimap. **Local** (split screen): in the middle column, the clock above the minimap and the scores below it, so it is never hidden under a player's view. Ship colours as in the rest of the game. Text is large enough to read at the default size; the match-end panel is large, centred and in the winner's colour.
+
+### 13.2 Menu flow
+
+```mermaid
+flowchart TD
+  main[Main menu] --> quick[Quick play] --> game
+  main --> local[Local play] --> startL[Start game menu] --> game[Game]
+  main --> online[Online play]
+  online --> host[Host a game] --> startH[Start game menu] --> lobby[Lobby] --> game
+  online --> join[Join a game: enter code] --> lobby
+  main --> settings[Settings]
+  main --> credits[Credits]
+```
+
+**Main menu**
+
+| Entry | What it does | Goes to |
+|---|---|---|
+| Quick play | Join the arena: players and bots, 5 minute matches, rolling maps, instant action | straight into the game |
+| Local play | Split-screen multiplayer on this device | Start game menu |
+| Online play | Host or join a game | Online play menu |
+| Settings | to be decided | Settings |
+| Credits | to be decided | Credits |
+
+**Online play menu**
+
+| Entry | What it does | Goes to |
+|---|---|---|
+| Host a game | Create your own game | Start game menu, then the lobby |
+| Join a game | Got a code? | code entry, then the lobby |
+
+**Start game menu** (shared by local play and hosting)
+
+| Entry | Choices | Notes |
+|---|---|---|
+| Start game | | local: starts the split-screen game. Host: opens the lobby |
+| Players | 2 to 4 | |
+| Player types | human, bot or any, per player | `any`: a seat a person can take, else a bot (online only; see open question 4) |
+| Bot difficulty | easy, normal, hard | |
+| Level | 1 to 6, or random | |
+| Game type | lives or time | with its own option: Lives (0 to 19), or Time (2, 5 or 10 minutes; 2 is the default) |
+| Wall collision | on (default) or off | |
+
+**Lobby** (hosted games)
+
+| Part | What it shows or does |
+|---|---|
+| Code | the room code, XXXX, with the invite link and a copy button |
+| Waiting for players | how many of the seats have a person: 1/X |
+| Start | host only: the host chooses when to start; seats nobody took are played by bots. There is no automatic start |
+
+### 13.3 What this changes in what exists
+
+| Today | Becomes |
+|---|---|
+| Arena: always-on, four bots, one level, no end ([ADR 0013](adr/0013-online-menu-arena-and-fill-modes.md)) | a rolling 5 minute timed game that changes map each match; reached by Quick play |
+| Quick match by settings; empty seats fill with bots after a countdown, or on host Enter, or never ([ADR 0012](adr/0012-rooms-quick-match-and-bot-fill.md), 0013) | no quick-match rooms and no countdown; the host starts the game and per-seat player types decide who plays each seat |
+| Menus: a long local menu with a Play online screen | the tables above |
+| Match rules: lives only | two modes (Lives, Time), with kills and deaths counted in both |
+| Name entry (old plan 5.1) | not in this flow: dropped for now |
+
+### 13.4 Decisions on the open questions (Martin, 2026-12-23)
+
+1. **Winner of a Time game:** most kills; a tie goes to fewer deaths; still tied is a draw. Built in 3.9 (`timedWinner`).
+2. **Kills mode:** not in v1. The game types are Lives and Time.
+3. **Kill credit:** a kill is a ship destroyed by another ship's bullet. A wall crash, debris, ramming and hitting yourself count as a death and give nobody a kill. Built in 3.9.
+4. **Player types:** Human = a person on this device (local) or a seat reserved for a person (online); Bot; Any = open, a person may take it before the host starts, otherwise a bot plays it. Local play offers only human and bot. (3.10)
+5. **Joining a hosted game that has started:** allowed only into seats set to `any`; `bot` and `human` seats stay as they are. (3.10)
+6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. (3.12)
+7. **Random level:** in a hosted game the server picks when the game starts and the lobby shows it; in local play it is picked at start. (3.12)
+8. **Mobile:** Quick play is the phone's way in and Local play is hidden on phones, as ADR 0006 says. (M4)
+
 ---
 
 ## Appendix A. Suspected bugs / quirks — keep or fix?

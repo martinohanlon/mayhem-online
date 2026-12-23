@@ -1,5 +1,5 @@
 import type { MatchConfig, World } from "@mayhem/core";
-import { ControlMessage, FillMode, JoinRequest, PROTOCOL_VERSION, Packet, decodeControl, decodeSnapshotFrame, encodeControl, encodeInputPacket, packetType } from "./protocol";
+import { ControlMessage, JoinRequest, SeatType, PROTOCOL_VERSION, Packet, decodeControl, decodeSnapshotFrame, encodeControl, encodeInputPacket, packetType } from "./protocol";
 import { Predictor } from "./prediction";
 import type { Connection, Message } from "./transport";
 
@@ -19,7 +19,7 @@ export interface SessionOptions {
   /** Inputs sent per packet (the newest plus N-1 earlier ones, so a lost packet costs nothing). */
   redundancy?: number;
   pingEveryMs?: number;
-  /** how to join (default: quick-match a 2-player room) */
+  /** how to join (default: the arena) */
   join?: JoinRequest;
   /** milliseconds on any steady clock (performance.now in the browser) */
   clock: () => number;
@@ -49,11 +49,14 @@ export class ClientSession {
   room = "";
   /** which ships are bots in the current match */
   bots: boolean[] = [];
-  /** last `wait` news: seats filled, when bots fill the rest (clock ms, or null), and who is host */
-  waiting = { have: 0, ships: 0, fillAt: null as number | null, host: 0, fill: "auto" as FillMode };
-  /** ask the server to start now with bots in the empty seats (host only) */
+  /** the seat types of this room, and the last `wait` news: who is here, who is host, and whether the host may start */
+  seats: SeatType[] = [];
+  waiting = { seats: [] as SeatType[], filled: [] as boolean[], have: 0, need: 0, host: 0, canStart: false };
+  /** ask the server to start the game (host only; bots take the empty seats) */
   startNow(): void { if (this.state === "waiting") this.sendControl({ type: "go" }); }
   private startTick = 0;
+  /** a new level is being loaded for the next match: nothing runs until it is */
+  loading = false;
 
   private lead: number;
   private redundancy: number;
@@ -70,7 +73,7 @@ export class ClientSession {
     this.pingEvery = o.pingEveryMs ?? 500;
     o.conn.onMessage = (d) => this.onMessage(d);
     o.conn.onClose = () => { if (this.state !== "closed") { this.state = "closed"; this.error ??= "disconnected"; } };
-    this.sendControl({ type: "hello", protocol: PROTOCOL_VERSION, ...o.join });
+    this.sendControl({ type: "hello", protocol: PROTOCOL_VERSION, mode: "arena", ...o.join });
   }
 
   get world(): World | null { return this.predictor?.world ?? null; }
@@ -81,7 +84,7 @@ export class ClientSession {
 
   private onMessage(d: Message): void {
     if (typeof d === "string") return this.onControl(decodeControl(d));
-    if (packetType(d) === Packet.Snapshot && this.predictor) {
+    if (packetType(d) === Packet.Snapshot && this.predictor && !this.loading) {
       this.predictor.applySnapshot(decodeSnapshotFrame(d));
       this.snapshots++;
     }
@@ -91,7 +94,7 @@ export class ClientSession {
     switch (m.type) {
       case "welcome":
         if (m.protocol !== PROTOCOL_VERSION) { this.error = "protocol mismatch"; this.close(); return; }
-        this.slot = m.slot; this.ships = m.ships; this.level = m.level; this.room = m.room; this.state = "preparing";
+        this.slot = m.slot; this.ships = m.ships; this.level = m.level; this.room = m.room; this.seats = m.seats; this.state = "preparing";
         {
           const ready = () => { if (this.state === "preparing") this.state = "syncing"; };
           const r = this.o.prepare(m.level);
@@ -99,15 +102,22 @@ export class ClientSession {
         }
         break;
       case "wait":
-        this.waiting = { have: m.have, ships: m.ships, fillAt: m.fillMs === null ? null : this.o.clock() + m.fillMs, host: m.host, fill: m.fill };
+        this.waiting = { seats: m.seats, filled: m.filled, have: m.have, need: m.need, host: m.host, canStart: m.canStart };
         break;
       case "start": {
-        const w = this.o.makeWorld(m.config);
-        if (this.predictor) this.predictor.reset(w); else this.predictor = new Predictor(w, this.slot);
-        this.state = "playing";
-        this.bots = m.bots; this.startTick = m.tick;
-        // the message was sent at server tick m.tick, about rtt/2 ago: treat it as a clock sample
-        this.K = null; this.sample(this.o.clock(), m.tick);
+        const begin = () => {
+          const w = this.o.makeWorld(m.config);
+          if (this.predictor) this.predictor.reset(w); else this.predictor = new Predictor(w, this.slot);
+          this.state = "playing"; this.loading = false;
+          this.bots = m.bots; this.startTick = m.tick;
+          // the message was sent at server tick m.tick, about rtt/2 ago: treat it as a clock sample
+          this.K = null; this.sample(this.o.clock(), m.tick);
+        };
+        if (m.config.level === this.level) { begin(); break; }
+        // a new match on another level (the arena rotates maps): load it first; snapshots and ticking wait until it is ready
+        this.level = m.config.level; this.loading = true;
+        const r = this.o.prepare(m.config.level);
+        if (r) r.then(() => { if (this.state !== "closed") begin(); }, (e) => { this.error = String(e); this.close(); }); else begin();
         break;
       }
       case "pong": {
@@ -147,7 +157,7 @@ export class ClientSession {
     }
     if (this.state === "syncing" && this.samples >= 4 && !this.sentReady) { this.sentReady = true; this.state = "waiting"; this.sendControl({ type: "ready" }); }
     const p = this.predictor;
-    if (this.state !== "playing" || !p || this.K === null) return 0;
+    if (this.state !== "playing" || !p || this.K === null || this.loading) return 0;
     if (this.startTick > 0 && p.snapshotTick < 0) return 0; // joined mid-match: wait for the first snapshot
     const target = Math.floor(this.targetTick(now));
     let n = 0;

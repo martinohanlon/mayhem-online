@@ -9,17 +9,16 @@ import { Lobby } from "./lobby";
 
 // Run: pnpm dev:server
 // env: PORT=8787  ASSETS=<assets dir>  STATIC=<built client dir, served over http if it exists>
-//      FILL_SECONDS=10 (bots fill empty seats this long after the first player is ready)  MAX_ROOMS=100
+//      MAX_ROOMS=100
 //      ARENA_LEVEL=1 (the always-on arena room; 0 = none)
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
 const assets = process.env.ASSETS ?? join(here, "../../client/public/assets");
 const staticDir = resolve(process.env.STATIC ?? join(here, "../../client/dist"));
-const fillSeconds = Number(process.env.FILL_SECONDS ?? 10);
 
 // ARENA_LEVEL=0 turns the always-on arena off
 const arenaLevel = Number(process.env.ARENA_LEVEL ?? 1);
-const lobby = new Lobby({ makeWorld: worldFactory(assets), fillAfterTicks: Math.round(fillSeconds * 40), maxRooms: Number(process.env.MAX_ROOMS ?? 100), arena: arenaLevel > 0 ? { level: arenaLevel } : null });
+const lobby = new Lobby({ makeWorld: worldFactory(assets), maxRooms: Number(process.env.MAX_ROOMS ?? 100), arena: arenaLevel > 0 ? { level: arenaLevel } : null });
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
@@ -70,4 +69,4 @@ setInterval(() => {
   if (next <= now) next = now + TICK_MS;
 }, 5);
 
-http.listen(port, () => console.log(`Mayhem server on port ${port} (ws and http), assets ${assets}, client ${existsSync(staticDir) ? staticDir : "not built"}, bots fill after ${fillSeconds}s`));
+http.listen(port, () => console.log(`Mayhem server on port ${port} (ws and http), assets ${assets}, client ${existsSync(staticDir) ? staticDir : "not built"}`));

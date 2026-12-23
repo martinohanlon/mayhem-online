@@ -3,7 +3,7 @@ import {
   createTunables, createWorld, decodeBaseMask, parseLevel, step, SKILL_NAMES, SkillName,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
-import { ClientSession, FillMode, JoinRequest, linkRng, troubledConnection } from "@mayhem/shared";
+import { ClientSession, JoinRequest, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
 import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
 import { Controller, Setup, buildPanel } from "./panel";
@@ -14,6 +14,7 @@ const MAX_SHIPS = 4;
 const MAP_GAP = 110; // centre column holding the shared minimap (the original used 10% of screen width)
 const ROW_GAP = 6;
 const MINI_SCALE = 8; // minimap = level / 8 (99x150 for level 1)
+const SCORE_H = 22; // online: height of the scoreboard strip across the top of the one view
 const SHIP_COLORS = ["#e44", "#4d4", "#58f", "#fd3"];
 
 const load = async <T>(url: string, kind: "json" | "bin" = "json"): Promise<T> => {
@@ -81,6 +82,10 @@ async function main() {
     level: levelIdx,
     difficulty: (SKILL_NAMES as string[]).includes(q.get("bots") ?? "") ? (q.get("bots") as SkillName) : ("normal" as SkillName),
   };
+  // behind the main menu runs a demo match: four bots, so the screen shows the full four-player view
+  const demoMode = !(q.has("online") || q.has("level") || q.has("players"));
+  const demoSetup = () => { setup.count = MAX_SHIPS; setup.controllers = ["hunter", "hunter", "hunter", "hunter"]; };
+  if (demoMode) demoSetup();
   const makeMasks = (): ShipMasks[] =>
     Array.from({ length: MAX_SHIPS }, (_, i) => buildShipMasks(decodeBaseMask(shipsJson.masks[`ship${i + 1}`]), tunables.angleStep));
   let world: World = createWorld(lv.data, makeMasks(), tunables, setup.count, setup.spawns);
@@ -95,16 +100,21 @@ async function main() {
   const viewShips = (): number[] => (session ? [Math.max(0, session.slot)] : world.ships.map((_, i) => i));
 
   interface Layout { W: number; H: number; views: Rect[]; mini: Rect }
+  // Local play: every ship has a view and the middle column holds the minimap with the clock above it and the scores below it.
+  // Online play (one view, phone-sized): no minimap, and the scoreboard is one strip across the top of the view.
   const layoutFor = (n: number): Layout => {
+    const online = n === 1;
     const vw = view.w, vh = n >= 3 ? Math.floor(view.h / 2) : view.h;
     const right = vw + MAP_GAP;
-    const rects: Rect[] = [{ x: 0, y: 0, w: vw, h: vh }, { x: right, y: 0, w: vw, h: vh },
-      { x: 0, y: vh + ROW_GAP, w: vw, h: vh }, { x: right, y: vh + ROW_GAP, w: vw, h: vh }];
+    const T = online ? SCORE_H : 0;
+    const rects: Rect[] = [{ x: 0, y: T, w: vw, h: vh }, { x: right, y: T, w: vw, h: vh },
+      { x: 0, y: T + vh + ROW_GAP, w: vw, h: vh }, { x: right, y: T + vh + ROW_GAP, w: vw, h: vh }];
     const views = rects.slice(0, n);
-    const W = n === 1 ? vw + MAP_GAP : 2 * vw + MAP_GAP;
-    const H = n >= 3 ? 2 * vh + ROW_GAP : vh;
+    const W = online ? vw : 2 * vw + MAP_GAP;
+    const H = T + (n >= 3 ? 2 * vh + ROW_GAP : vh);
     const mw = Math.ceil(lv.data.width / MINI_SCALE), mh = Math.ceil(lv.data.height / MINI_SCALE);
-    return { W, H, views, mini: { x: vw + Math.floor((MAP_GAP - mw) / 2), y: Math.floor((H - mh) / 2), w: mw, h: mh } };
+    const mini: Rect = online ? { x: 0, y: 0, w: 0, h: 0 } : { x: vw + Math.floor((MAP_GAP - mw) / 2), y: Math.floor((H - mh) / 2), w: mw, h: mh };
+    return { W, H, views, mini };
   };
   let layout = layoutFor(viewShips().length);
   const resize = () => {
@@ -122,6 +132,8 @@ async function main() {
   const state = { paused: false, slow: false, stepOnce: false };
   const bots: Array<BotState | null> = [];
   const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c, setup.difficulty); });
+  (window as unknown as { __game?: { world: () => World } }).__game = { world: () => world }; // for tests and the console
+  resetBots(); // the first world (the demo behind the menu) needs its bots too, not only after a restart
   let panel: { refresh: () => void };
   let loadingLevel = false;
   let counted = false; // this match's result has been added to the wins tally
@@ -147,9 +159,9 @@ async function main() {
   addEventListener("keydown", (e) => {
     const gameKey = e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter";
     sfx.unlock(); // browsers allow audio only after a user gesture
-    if (menu.visible) { menu.key(e.code); e.preventDefault(); return; }
+    if (menu.visible) { if (menu.key(e.code)) e.preventDefault(); return; } // false: a text field is taking the key
     // online: the server runs the match, so the local match controls are off
-    if (session && (e.code === "Enter" || e.code === "NumpadEnter") && session.state === "waiting") { session.startNow(); e.preventDefault(); return; }
+    if (session && (e.code === "Enter" || e.code === "NumpadEnter") && session.state === "waiting") { if (session.waiting.canStart) session.startNow(); e.preventDefault(); return; }
     if (session && (["KeyR", "KeyP", "KeyT", "Backslash", "BracketRight", "BracketLeft", "Equal", "NumpadAdd", "Minus", "NumpadSubtract"].includes(e.code) || /^Digit[1-4]$/.test(e.code))) return;
     if (e.code === "Escape") { openMenu(); e.preventDefault(); return; }
     if (!session && world.over && world.overTick > 40 && (e.code === "Enter" || e.code === "NumpadEnter")) { restart(); e.preventDefault(); return; }
@@ -198,72 +210,127 @@ async function main() {
 
   panel = buildPanel(document.getElementById("panel")!, tunables, ORIGINAL_TUNABLES, view, resize, restart, setup, MAX_SHIPS, () => sfx.applyVolume(), levelNames);
 
-  // --- game menu (data-driven; see menu.ts) ---
-  const CONTROLLERS: Array<{ id: Controller; label: string }> = [
-    { id: "human", label: "Human (keyboard)" }, { id: "hunter", label: "Bot - hunter" }, { id: "turret", label: "Bot - turret" },
-  ];
+  // --- game menu (data-driven; see menu.ts). The flow and its tables are DESIGN §13.2 ---
   const menu = new Menu(document.getElementById("menu")!);
-  let dirty = false; // menu choices differ from the running match
-  let started = false; // a match exists to resume
-  const touch = () => { dirty = true; };
+  let started = false; // a game is on screen (local or online): Esc then opens the game menu instead of the main menu
+  const resume = () => { menu.hide(); state.paused = false; sfx.setPaused(false); };
+  const coarse = matchMedia("(pointer: coarse)").matches; // a phone or tablet: no split-screen (ADR 0006)
   const openMenu = () => {
-    if (session) { menu.show("onlinemenu"); return; } // an online match does not pause for anyone
-    state.paused = true; sfx.setPaused(true); menu.show("main");
+    if (session && (session.error || session.state === "closed")) { leaveOnline(); return; } // a failed join: back to the menu
+    if (!started) { sfx.setPaused(true); menu.show("main"); return; } // the demo match behind the main menu runs silent
+    if (!session) { state.paused = true; sfx.setPaused(true); } // an online match does not pause for anyone
+    menu.show("gamemenu");
   };
-  const startMatch = () => {
-    for (let i = 0; i < wins.length; i++) wins[i] = 0;
-    dirty = false; started = true; menu.hide(); state.paused = false; sfx.setPaused(false); restart();
+  const leaveLocal = () => { started = false; state.paused = false; sfx.stopAll(); sfx.setPaused(true); demoSetup(); restart(); menu.show("main"); };
+  menu.onEscape = () => {
+    const id = menu.current.id;
+    if (id === "gamemenu") resume();
+    else if (id === "lobby") leaveOnline();
   };
-  menu.onEscape = () => { if (started && !dirty) { menu.hide(); state.paused = false; sfx.setPaused(false); } };
-  menu.addScreen({ id: "main", title: "MAYHEM ONLINE", entries: [
-    { kind: "action", label: "Start match", run: startMatch },
-    { kind: "action", label: "Resume", run: () => { menu.hide(); state.paused = false; sfx.setPaused(false); }, hidden: () => !started || dirty },
-    { kind: "choice", label: "Players", options: () => ["2", "3", "4"], get: () => setup.count - 2, set: (i) => { setup.count = i + 2; touch(); } },
-    ...Array.from({ length: MAX_SHIPS }, (_, p): import("./menu").Entry => ({
-      kind: "choice", label: `Player ${p + 1}`, options: () => CONTROLLERS.map((c) => c.label),
-      get: () => CONTROLLERS.findIndex((c) => c.id === setup.controllers[p]),
-      set: (i) => { setup.controllers[p] = CONTROLLERS[i].id; touch(); }, hidden: () => p >= setup.count,
-    })),
-    { kind: "choice", label: "Bot difficulty", options: () => ["Easy", "Normal", "Hard"], get: () => SKILL_NAMES.indexOf(setup.difficulty),
-      set: (i) => { setup.difficulty = SKILL_NAMES[i]; touch(); } },
-    { kind: "choice", label: "Level", options: () => levelNames, get: () => setup.level, set: (i) => { setup.level = i; touch(); } },
-    { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => tunables.startLives,
-      set: (i) => { tunables.startLives = i; touch(); } },
-    { kind: "choice", label: "Wall collision", options: () => ["no - bounce off", "yes - crash"], get: () => (tunables.wallCollision ? 1 : 0),
-      set: (i) => { tunables.wallCollision = i === 1; touch(); } },
-    { kind: "screen", label: "Play online", screen: "online" },
-    { kind: "screen", label: "Settings", screen: "settings" },
-    { kind: "screen", label: "Controls", screen: "controls" },
-  ] });
-  // online: join the always-on arena, quick-match, host a private room, or join one by its code
-  const FILLS: Array<{ id: FillMode; label: string }> = [
-    { id: "auto", label: "bots join after a countdown" }, { id: "host", label: "host starts it (bots fill in)" }, { id: "none", label: "never: humans only" },
+
+  // the Start game menu is shared by local play and hosting
+  type StartMode = "local" | "host";
+  let startMode: StartMode = "local";
+  const LOCAL_TYPES: Array<{ id: SeatType; label: string }> = [{ id: "human", label: "Human" }, { id: "bot", label: "Bot" }];
+  const HOST_TYPES: Array<{ id: SeatType; label: string }> = [
+    { id: "human", label: "Human" }, { id: "bot", label: "Bot" }, { id: "any", label: "Any (human or bot)" },
   ];
-  const onlineSetup = { ships: 2, level: 0, fill: 0 };
-  menu.addScreen({ id: "online", title: "PLAY ONLINE", entries: [
-    { kind: "action", label: "Join the arena (always on)", run: () => goOnline({ mode: "arena" }) },
-    { kind: "action", label: "Quick match", run: () => goOnline({ mode: "quick", ships: onlineSetup.ships, level: onlineSetup.level + 1, fill: FILLS[onlineSetup.fill].id }) },
-    { kind: "action", label: "Host a private room", run: () => goOnline({ mode: "create", ships: onlineSetup.ships, level: onlineSetup.level + 1, fill: FILLS[onlineSetup.fill].id }) },
-    { kind: "action", label: "Join a room by code ...", run: () => {
-      const code = (prompt("Room code (4 letters):") ?? "").trim();
-      if (code) goOnline({ mode: "join", room: code });
-    } },
-    { kind: "choice", label: "Players", options: () => ["2", "3", "4"], get: () => onlineSetup.ships - 2, set: (i) => { onlineSetup.ships = i + 2; } },
-    { kind: "choice", label: "Level", options: () => levelNames, get: () => onlineSetup.level, set: (i) => { onlineSetup.level = i; } },
-    { kind: "choice", label: "Empty seats", options: () => FILLS.map((f) => f.label), get: () => onlineSetup.fill, set: (i) => { onlineSetup.fill = i; } },
-    { kind: "text", label: "Players, level and empty seats apply to quick match and host." },
-  ] });
-  menu.addScreen({ id: "onlinemenu", title: "ONLINE GAME", entries: [
-    { kind: "action", label: "Resume", run: () => menu.hide() },
-    { kind: "text", label: () => (session?.room ? `Room ${session.room}` : "") },
-    { kind: "action", label: "Leave online game", run: () => leaveOnline() },
+  const GAME_TYPES = ["Lives", "Time"];
+  const cfg = {
+    count: Math.min(MAX_SHIPS, Math.max(2, Number(q.get("players")) || 2)), // local play starts with you against one bot
+    local: ["human", "bot", "bot", "bot"] as SeatType[],
+    hosted: ["human", "any", "any", "any"] as SeatType[],
+    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 0 /* 0 lives, 1 time */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
+  };
+  const seatTypes = () => (startMode === "local" ? cfg.local : cfg.hosted);
+  const seatOptions = () => (startMode === "local" ? LOCAL_TYPES : HOST_TYPES);
+  const gameMinutes = () => (cfg.game === 0 ? 0 : TIMED_MINUTES[cfg.time]);
+  const startGame = () => {
+    if (startMode === "host") {
+      goOnline({ mode: "create", settings: {
+        seats: ["human", ...cfg.hosted.slice(1, cfg.count)], skill: SKILL_NAMES[cfg.skill], level: cfg.level, minutes: gameMinutes(), lives: cfg.lives, wallCollision: cfg.wall,
+      } });
+      return;
+    }
+    setup.count = cfg.count;
+    for (let i = 0; i < MAX_SHIPS; i++) setup.controllers[i] = cfg.local[i] === "human" ? "human" : "hunter";
+    setup.difficulty = SKILL_NAMES[cfg.skill];
+    setup.level = cfg.level === 0 ? Math.floor(Math.random() * levelNames.length) : cfg.level - 1;
+    tunables.startLives = cfg.lives; tunables.wallCollision = cfg.wall; tunables.timeLimitTicks = gameMinutes() * 60 * 40;
+    for (let i = 0; i < wins.length; i++) wins[i] = 0;
+    started = true; resume(); restart();
+  };
+  let codeEntry = "", codeNote = "";
+  const joinByCode = () => {
+    if (codeEntry.length !== 4) { codeNote = "A game code has 4 letters."; menu.render(); return; }
+    goOnline({ mode: "join", room: codeEntry });
+  };
+  let copied = false;
+  const inviteLink = () => `${location.origin}${location.pathname}?online&room=${session?.room ?? ""}`;
+  const copyLink = () => {
+    navigator.clipboard?.writeText(inviteLink()).then(() => { copied = true; menu.render(); setTimeout(() => { copied = false; menu.render(); }, 1500); }, () => {});
+  };
+
+  menu.addScreen({ id: "main", title: "MAYHEM ONLINE", entries: [
+    { kind: "action", label: "Quick play - online arena", run: () => goOnline({ mode: "arena" }) },
+    { kind: "action", label: "Local play", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => coarse },
+    { kind: "screen", label: "Online play", screen: "online" },
     { kind: "screen", label: "Settings", screen: "settings" },
-    { kind: "screen", label: "Controls", screen: "controls" },
+    { kind: "screen", label: "Credits", screen: "credits" },
+  ] });
+  menu.addScreen({ id: "online", title: "ONLINE PLAY", entries: [
+    { kind: "action", label: "Host a game", run: () => { startMode = "host"; menu.push("start"); } },
+    { kind: "action", label: "Join a game", run: () => { codeEntry = ""; codeNote = ""; menu.push("join"); } },
+  ] });
+  menu.addScreen({ id: "start", title: () => (startMode === "local" ? "LOCAL PLAY" : "HOST A GAME"), entries: [
+    { kind: "action", label: () => (startMode === "local" ? "Start game" : "Open the lobby"), run: startGame },
+    { kind: "choice", label: "Players", options: () => ["2", "3", "4"], get: () => cfg.count - 2, set: (i) => { cfg.count = i + 2; } },
+    { kind: "text", label: "Player 1: you (the host)", hidden: () => startMode !== "host" },
+    ...[0, 1, 2, 3].map((p): import("./menu").Entry => ({
+      kind: "choice", label: `Player ${p + 1}`, options: () => seatOptions().map((t) => t.label),
+      get: () => Math.max(0, seatOptions().findIndex((t) => t.id === seatTypes()[p])),
+      set: (i) => { seatTypes()[p] = seatOptions()[i].id; }, hidden: () => p >= cfg.count || (startMode === "host" && p === 0),
+    })),
+    { kind: "choice", label: "Bot difficulty", options: () => ["Easy", "Normal", "Hard"], get: () => cfg.skill, set: (i) => { cfg.skill = i; } },
+    { kind: "choice", label: "Level", options: () => ["Random", ...levelNames], get: () => cfg.level, set: (i) => { cfg.level = i; } },
+    { kind: "choice", label: "Game type", options: () => GAME_TYPES, get: () => cfg.game, set: (i) => { cfg.game = i; } },
+    { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => cfg.lives, set: (i) => { cfg.lives = i; }, hidden: () => cfg.game !== 0 },
+    { kind: "choice", label: "Time", options: () => TIMED_MINUTES.map((m) => `${m} minutes`), get: () => cfg.time, set: (i) => { cfg.time = i; }, hidden: () => cfg.game !== 1 },
+    { kind: "choice", label: "Wall collision", options: () => ["off - bounce", "on - crash"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
+  ] });
+  menu.addScreen({ id: "join", title: "JOIN A GAME", entries: [
+    { kind: "input", label: "Game code", get: () => codeEntry, set: (v) => { codeEntry = v; codeNote = ""; }, max: 4, submit: joinByCode },
+    { kind: "action", label: "Join", run: joinByCode },
+    { kind: "text", label: () => codeNote || "Ask the host for the 4 letter code." },
+  ] });
+  menu.addScreen({ id: "lobby", title: "LOBBY", entries: [
+    { kind: "text", label: () => `Code  ${session?.room ?? ""}` },
+    { kind: "text", label: () => `Waiting for players ${session?.waiting.have ?? 0}/${session?.waiting.need ?? 0}` },
+    ...[0, 1, 2, 3].map((i): import("./menu").Entry => ({
+      kind: "text", hidden: () => i >= (session?.waiting.seats.length ?? 0), label: () => {
+        const w = session!.waiting;
+        const who = w.filled[i] ? (i === session!.slot ? "you" : "player") + (i === w.host ? " (host)" : "") : w.seats[i] === "bot" ? "bot" : w.seats[i] === "human" ? "waiting for a person" : "open: a person, else a bot";
+        return `P${i + 1}  ${who}`;
+      },
+    })),
+    { kind: "text", label: () => (session && session.slot === session.waiting.host ? "Start once every human seat is filled" : "Waiting for the host to start"),
+      hidden: () => !!session && session.slot === session.waiting.host && session.waiting.canStart },
+    { kind: "action", label: "Start game", run: () => session?.startNow(), hidden: () => !session || session.slot !== session.waiting.host || !session.waiting.canStart },
+    { kind: "text", label: () => inviteLink() },
+    { kind: "action", label: () => (copied ? "Copied!" : "Copy invite link"), run: copyLink },
+    { kind: "action", label: "Leave", run: () => leaveOnline() },
+  ] });
+  menu.addScreen({ id: "gamemenu", title: "GAME MENU", entries: [
+    { kind: "action", label: "Resume", run: resume },
+    { kind: "text", label: () => (session?.room && session.room !== "ARENA" ? `Game ${session.room}` : session ? "The arena" : "Local game"), },
+    { kind: "action", label: "Leave game", run: () => (session ? leaveOnline() : leaveLocal()) },
+    { kind: "screen", label: "Settings", screen: "settings" },
   ] });
   menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
     { kind: "choice", label: "Volume", options: () => Array.from({ length: 11 }, (_, i) => String(i * 10) + "%"), get: () => Math.round(sound.volume * 10),
       set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },
+    { kind: "screen", label: "Controls", screen: "controls" },
   ] });
   menu.addScreen({ id: "controls", title: "CONTROLS", entries: [
     { kind: "text", label: "P1  Z X C V G   (left right thrust shield fire)" },
@@ -272,6 +339,10 @@ async function main() {
     { kind: "text", label: "P4  Y U O I 0" },
     { kind: "text", label: "A lone human can use any set." },
     { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel" },
+  ] });
+  menu.addScreen({ id: "credits", title: "CREDITS", entries: [
+    { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, the Amiga game." },
+    { kind: "text", label: "Credits to be written." },
   ] });
   // a match started from a URL (?level= or ?players=) skips the menu: handy for testing
   if (q.has("online") || q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
@@ -284,7 +355,8 @@ async function main() {
   // --- online play (?online[=host:port] [&lag=ms round trip] [&jitter=ms] [&loss=percent], applied by a local simulator) ---
   const lag = Number(q.get("lag")) || 0, jitter = Number(q.get("jitter")) || 0, loss = Number(q.get("loss")) || 0;
   let netUrl = "";
-  const goOnline = (join: JoinRequest, host = "") => {
+  let lobbyOpen = false, lobbySig = ""; // the lobby menu is up while a hosted game waits for its host
+  const goOnline = (join: JoinRequest, host = q.get("server") ?? "") => { // ?server=host:port picks the game server for the menu flow too
     session?.close();
     // dev server (Vite) and game server are different ports; a built client is served by the game server itself
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
@@ -300,29 +372,37 @@ async function main() {
       prepare: async (level) => { lv = await loadLevel(level - 1); levelIdx = level - 1; setup.level = levelIdx; resize(); },
       makeWorld: (c) => createWorld(lv.data, makeMasks(), { ...c.tunables }, c.ships, c.spawns, c.seed),
     });
-    (window as unknown as { __session?: ClientSession }).__session = session; // for tests and the console
-    started = true; dirty = false; menu.hide(); state.paused = false; sfx.setPaused(false); counted = false;
+    (window as unknown as { __session?: ClientSession; __sfx?: Sfx }).__session = session; // for tests and the console
+    (window as unknown as { __sfx?: Sfx }).__sfx = sfx;
+    started = true; lobbyOpen = false; menu.hide(); state.paused = false; sfx.setPaused(false); counted = false;
     for (let i = 0; i < wins.length; i++) wins[i] = 0;
     resize();
   };
   const leaveOnline = () => {
     if (!session) return;
-    session.close(); session = null; sfx.stopAll();
+    session.close(); session = null; sfx.stopAll(); sfx.listener = null;
     (window as unknown as { __session?: ClientSession }).__session = undefined;
-    started = false; restart(); resize(); openMenu();
+    lobbyOpen = false; started = false; demoSetup(); restart(); resize(); openMenu();
   };
-  if (q.has("online")) { // ?online[=host:port] [&arena | &room=CODE | &create] [&ships= &level= &fill=auto|host|none]
-    const num = (k: string) => (q.has(k) ? Number(q.get(k)) || undefined : undefined);
-    const fillQ = q.get("fill");
-    const fill = fillQ === "auto" || fillQ === "host" || fillQ === "none" ? fillQ : undefined;
+  if (q.has("online")) { // ?online[=host:port] [&arena | &room=CODE | &create [&ships= &seats=any,bot,human &level= &skill= &minutes= &lives= &wall=0|1]]
+    const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
+    const seats = (q.get("seats") ?? "").split(",").filter(Boolean) as SeatType[];
+    const n = num("ships") ?? (seats.length + 1);
     goOnline(q.has("room") ? { mode: "join", room: q.get("room") ?? "" }
-      : q.has("arena") ? { mode: "arena" }
-      : { mode: q.has("create") ? "create" : "quick", ships: num("ships"), level: num("level"), fill }, q.get("online") ?? "");
+      : q.has("create") ? { mode: "create", settings: {
+          seats: ["human", ...Array.from({ length: Math.max(1, n - 1) }, (_, i) => seats[i] ?? "any")], level: num("level"), skill: (q.get("skill") ?? undefined) as never,
+          minutes: num("minutes"), lives: num("lives"), wallCollision: q.has("wall") ? q.get("wall") !== "0" : undefined } }
+      : { mode: "arena" }, q.get("online") || undefined);
   }
   const onlineFrame = (now: number) => {
     const s = session!;
     const before = snap();
     const n = s.update();
+    // the lobby is a menu screen while a hosted game waits; it closes when the game starts and redraws when who is here changes
+    if (s.state === "waiting" && s.room !== "ARENA" && !lobbyOpen && !menu.visible) { lobbyOpen = true; lobbySig = ""; menu.show("lobby"); }
+    else if (lobbyOpen && s.state === "playing") { lobbyOpen = false; menu.hide(); }
+    if (lobbyOpen) { const sig = JSON.stringify([s.state, s.waiting]); if (sig !== lobbySig) { lobbySig = sig; menu.home(); } }
+    sfx.listener = s.slot >= 0 ? s.slot : null; // online: you hear the others by distance
     if (s.world && s.world !== world) { world = s.world; counted = false; sfx.stopAll(); prev = snap(); }
     else if (n > 0) prev = before;
     for (let i = 0; i < n; i++) sfx.onTick(world);
@@ -421,8 +501,6 @@ async function main() {
       ctx.fillStyle = "#222"; ctx.fillRect(22, 40, 54, 4);
       ctx.fillStyle = "#ccc"; ctx.fillRect(22, 40, (54 * me.optionTicks) / world.tunables.powerupHeldTicks, 4);
     }
-    ctx.fillStyle = SHIP_COLORS[shipIdx];
-    ctx.fillText(`P${shipIdx + 1}  lives ${me.out ? "OUT" : me.lives}`, 6, 30);
     ctx.restore();
 
     // border in the player's colour
@@ -449,23 +527,43 @@ async function main() {
   function drawStatus() {
     const s = session!;
     const lines: string[] = [];
-    if (s.error) lines.push(`Could not play: ${s.error}`, "Reload the page to try again.");
+    if (s.error) lines.push(`Could not play: ${s.error}`, "Esc: back to the menu");
     else if (s.state === "connecting") lines.push(`Connecting to ${netUrl} ...`);
     else if (s.state === "preparing") lines.push("Loading level ...");
     else if (s.state === "syncing") lines.push("Measuring connection ...");
-    else if (s.state === "waiting") {
-      const w = s.waiting;
-      lines.push(s.room === "ARENA" ? "The arena" : `Room ${s.room}`, `${w.have} of ${w.ships} players here`);
-      if (w.fill === "auto" && w.fillAt !== null) lines.push(`Bots join in ${Math.max(0, Math.ceil((w.fillAt - performance.now()) / 1000))} s`);
-      else if (w.fill === "auto") lines.push("Bots join a few seconds after the first player is ready");
-      else if (w.fill === "none") lines.push("Waiting for every seat to be filled by a person (no bots)");
-      if (w.fill !== "none" && s.slot === w.host) lines.push("Enter: start now (bots fill the rest)");
-      const link = `${location.origin}${location.pathname}?online&room=${s.room}`;
-      lines.push("", "Invite others:", link, "", "Esc: menu");
-    } else lines.push("Disconnected. Reload to reconnect.");
+    else if (s.state === "waiting") lines.push(s.room === "ARENA" ? "Joining the arena ..." : "Waiting in the lobby ...");
+    else lines.push("Disconnected. Esc: back to the menu.");
     ctx.fillStyle = "#8cf"; ctx.font = "10px monospace"; ctx.textAlign = "center";
     lines.forEach((l, i) => ctx.fillText(l, layout.W / 2, layout.H / 2 - (lines.length * 7) + i * 14));
     ctx.textAlign = "left";
+  }
+
+  /**
+   * The scoreboard. A lives game shows lives left per ship; a timed game shows kills and deaths and the time left.
+   * Online: one strip across the top of your view. Local: the middle column, clock above the minimap, scores below it.
+   */
+  function drawScoreboard() {
+    const w = world, timed = w.tunables.timeLimitTicks > 0, online = !!session;
+    const stats = (s: (typeof w.ships)[number]) => (timed ? `K${s.kills} D${s.deaths}` : s.out ? "OUT" : `lives ${s.lives}`);
+    const left = Math.max(0, w.tunables.timeLimitTicks - w.tick), secs = Math.ceil(left / 40);
+    const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`, clockCol = left < 40 * 30 ? "#f66" : "#ddd";
+    ctx.font = "bold 12px monospace"; ctx.textBaseline = "middle";
+    if (online) {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, layout.W, SCORE_H);
+      ctx.fillStyle = "#333"; ctx.fillRect(0, SCORE_H - 1, layout.W, 1);
+      const clockW = timed ? 44 : 0, seg = (layout.W - clockW - 8) / w.ships.length, y = SCORE_H / 2 - 0.5;
+      w.ships.forEach((s, i) => {
+        ctx.fillStyle = SHIP_COLORS[i];
+        ctx.fillText(`${i === session!.slot ? ">" : ""}P${i + 1} ${stats(s)}`, 6 + i * seg, y);
+      });
+      if (timed) { ctx.fillStyle = clockCol; ctx.textAlign = "right"; ctx.fillText(clock, layout.W - 6, y); }
+    } else {
+      const cx = layout.views[0].w + MAP_GAP / 2, m = layout.mini;
+      ctx.textAlign = "center";
+      if (timed) { ctx.font = "bold 16px monospace"; ctx.fillStyle = clockCol; ctx.fillText(clock, cx, m.y - 12); ctx.font = "bold 12px monospace"; }
+      w.ships.forEach((s, i) => { ctx.fillStyle = SHIP_COLORS[i]; ctx.fillText(`P${i + 1} ${stats(s)}`, cx, m.y + m.h + 16 + i * 16); });
+    }
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   }
 
   function render(alpha: number) {
@@ -473,29 +571,39 @@ async function main() {
     if (session && !(session.state === "playing" && session.world)) { drawStatus(); return; }
     const vs = viewShips();
     vs.forEach((shipIdx, k) => drawView(layout.views[k], shipIdx, alpha));
-    drawMinimap(layout.mini, alpha);
+    if (!session) drawMinimap(layout.mini, alpha);
+    drawScoreboard();
 
-    ctx.fillStyle = "#ccc"; ctx.font = "8px monospace";
+    ctx.fillStyle = "#ccc"; ctx.font = "10px monospace";
     if (session) {
       const p = session.predictor!;
-      ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t  snaps ${session.snapshots}${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
-    } else {
+      ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
+    } else if (!document.getElementById("panel")!.classList.contains("hidden") || state.paused) { // dev info: with the Tab panel open, or paused
       const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
       ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
     }
-    if (world.over) {
-      ctx.fillStyle = "#000b"; ctx.fillRect(layout.W / 2 - 100, 8, 200, 56 + world.ships.length * 10);
-      ctx.fillStyle = "#f44"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-      const msg = world.winner < 0 ? "Game over. Draw!" : `Game over. Player ${world.winner + 1} wins!`;
-      ctx.fillText(msg, layout.W / 2, 24);
-      ctx.font = "8px monospace"; ctx.fillStyle = "#ccc";
-      ctx.fillText(session ? "Next match starts shortly" : "Enter / R: rematch    Esc: menu", layout.W / 2, 38);
-      world.ships.forEach((s, i) => {
-        ctx.fillStyle = SHIP_COLORS[i];
-        ctx.fillText(`P${i + 1}${session?.bots[i] ? " (bot)" : ""}  lives left ${Math.max(0, s.lives)}   wins ${wins[i]}`, layout.W / 2, 52 + i * 10);
-      });
-      ctx.textAlign = "left";
-    }
+    if (world.over) drawGameOver();
+  }
+
+  /** The end-of-match panel: big and centred, in the winner's colour. */
+  function drawGameOver() {
+    const n = world.ships.length, timed = world.tunables.timeLimitTicks > 0;
+    const pw = Math.min(layout.W - 16, 340), ph = 112 + n * 20, px = Math.round((layout.W - pw) / 2), py = Math.round((layout.H - ph) / 2);
+    const col = world.winner < 0 ? "#fff" : SHIP_COLORS[world.winner];
+    ctx.fillStyle = "#000e"; ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(px + 1.5, py + 1.5, pw - 3, ph - 3);
+    ctx.textAlign = "center";
+    ctx.fillStyle = col; ctx.font = "bold 26px monospace";
+    ctx.fillText(world.winner < 0 ? "DRAW" : `PLAYER ${world.winner + 1} WINS`, layout.W / 2, py + 40);
+    ctx.fillStyle = "#ddd"; ctx.font = "13px monospace";
+    ctx.fillText(session ? "Next match starts shortly" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
+    ctx.font = "bold 14px monospace";
+    world.ships.forEach((s, i) => {
+      ctx.fillStyle = SHIP_COLORS[i];
+      const score = timed ? `kills ${s.kills}  deaths ${s.deaths}` : `lives ${Math.max(0, s.lives)}  kills ${s.kills}`;
+      ctx.fillText(`P${i + 1}${session?.bots[i] ? " (bot)" : ""}  ${score}  wins ${wins[i]}`, layout.W / 2, py + 94 + i * 20);
+    });
+    ctx.textAlign = "left";
   }
 
   requestAnimationFrame(frame);
