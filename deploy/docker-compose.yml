@@ -18,6 +18,7 @@ services:
     environment:
       PORT: "8787"
       # ARENA_LEVEL: "1"           # the arena's first map (1 to 6); 0 turns the arena off
+      # ARENA_SKILL: "easy"        # the arena's bots: easy (default), normal or hard
       # MAX_ROOMS: "100"
     ports:
       - "127.0.0.1:8787:8787"      # for checking from the Pi itself (curl localhost:8787/health); not reachable from the network

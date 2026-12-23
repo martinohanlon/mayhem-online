@@ -52,7 +52,7 @@ What the server does:
 
 - **The arena.** One always-on game called ARENA: 4 seats, open to anyone, a 5 minute match on a different map each time, then a new match after 5 seconds. A seat nobody has is played by a bot, and a person who joins takes over a bot's seat. If all 4 seats hold people, the next player is told "arena full" and goes back to the menu; they can **Host a game** instead.
 - **Hosted games.** Anyone can host a game from the menu and share the 4 letter code (or the invite link in the lobby). These are separate from the arena; the server allows up to 100 at once.
-- **Settings**, as environment variables: `PORT` (default 8787), `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `MAX_ROOMS` (default 100), `STATIC` (the folder of the built client, if it is somewhere else) and `ASSETS`.
+- **Settings**, as environment variables: `PORT` (default 8787), `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `ARENA_SKILL` (the arena's bots: `easy` by default, or `normal` or `hard`), `MAX_ROOMS` (default 100), `STATIC` (the folder of the built client, if it is somewhere else) and `ASSETS`.
 - **Health check:** `GET /health` answers `ok rooms=<n>`, handy for a monitor or a load balancer.
 
 On the open internet:

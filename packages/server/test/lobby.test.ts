@@ -169,6 +169,11 @@ describe("lobby", () => {
     expect(t.lobby.rooms.size).toBe(0);
   });
 
+  it("the arena's bots play at the skill the server gives it", () => {
+    const lobby = new Lobby({ makeWorld: worldFromConfig, arena: { level: 1 }, botSkill: "easy" });
+    expect(lobby.rooms.get("ARENA")!.settings.skill).toBe("easy");
+  });
+
   it("the arena is always on: a match is running with bots before anyone arrives, and standing still until someone does", () => {
     const t = setup({ arena: { level: 2 } });
     const arena = t.lobby.rooms.get("ARENA")!;

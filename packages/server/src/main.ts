@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { SKILL_NAMES, type SkillName } from "@mayhem/core";
 import type { Connection } from "@mayhem/shared";
 import { worldFactory } from "./assets";
 import { Lobby } from "./lobby";
@@ -11,6 +12,7 @@ import { Lobby } from "./lobby";
 // env: PORT=8787  ASSETS=<assets dir>  STATIC=<built client dir, served over http if it exists>
 //      MAX_ROOMS=100
 //      ARENA_LEVEL=1 (the always-on arena room; 0 = none)
+//      ARENA_SKILL=easy (the arena's bots: easy, normal or hard)
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
 const assets = process.env.ASSETS ?? join(here, "../../client/public/assets");
@@ -18,7 +20,8 @@ const staticDir = resolve(process.env.STATIC ?? join(here, "../../client/dist"))
 
 // ARENA_LEVEL=0 turns the always-on arena off
 const arenaLevel = Number(process.env.ARENA_LEVEL ?? 1);
-const lobby = new Lobby({ makeWorld: worldFactory(assets), maxRooms: Number(process.env.MAX_ROOMS ?? 100), arena: arenaLevel > 0 ? { level: arenaLevel } : null });
+const arenaSkill = (SKILL_NAMES as string[]).includes(process.env.ARENA_SKILL ?? "") ? (process.env.ARENA_SKILL as SkillName) : "easy"; // beginners land here, so the arena's bots are easy
+const lobby = new Lobby({ makeWorld: worldFactory(assets), maxRooms: Number(process.env.MAX_ROOMS ?? 100), arena: arenaLevel > 0 ? { level: arenaLevel } : null, botSkill: arenaSkill });
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",

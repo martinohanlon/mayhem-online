@@ -199,7 +199,7 @@ Run these in `~/mayhem-online/deploy` on the Pi.
 
 Both containers have `restart: unless-stopped`, and Docker starts on boot, so the game comes back by itself after a power cut. An update briefly ends any match in progress (the server keeps everything in memory). `docker compose up -d --build` replaces the game container but leaves the tunnel up.
 
-Settings for the game go in the `environment:` block of [deploy/docker-compose.yml](../deploy/docker-compose.yml): `ARENA_LEVEL` (the arena's first map, 1 to 6, or 0 for no arena) and `MAX_ROOMS`. After editing, run `docker compose up -d`.
+Settings for the game go in the `environment:` block of [deploy/docker-compose.yml](../deploy/docker-compose.yml): `ARENA_LEVEL` (the arena's first map, 1 to 6, or 0 for no arena), `ARENA_SKILL` (the arena's bots: `easy` by default, or `normal` or `hard`) and `MAX_ROOMS`. After editing, run `docker compose up -d`.
 
 ## When something does not work
 
