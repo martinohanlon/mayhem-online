@@ -25,6 +25,8 @@ export class Menu {
   private cursor = 0;
   private root: HTMLElement;
   visible = false;
+  /** a phone: menus get a tappable Back row (there is no Esc key) */
+  touch = false;
   /** called after any change that may need the game to react (e.g. repaint); optional */
   onChange: () => void = () => {};
   /** Esc pressed on the top screen (e.g. resume the game) */
@@ -117,7 +119,11 @@ export class Menu {
     return true;
   }
 
+  /** Esc, or the phone's Back button: go back one screen, or let the game decide at the top. */
+  escape(): void { if (this.visible) this.back(); }
+
   private pointer(e: PointerEvent): void {
+    if ((e.target as HTMLElement).closest("[data-back]")) { this.back(); return; }
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-i]");
     if (!row) return;
     const es = this.shown(), i = Number(row.dataset.i), ent = es[i];
@@ -148,8 +154,11 @@ export class Menu {
       const arrow = e.kind === "screen" ? `<span class="val">&rsaquo;</span>` : "";
       return `<div class="row${sel}" data-i="${i}"><span>${esc(e.kind === "action" ? this.text(e.label) : e.label)}</span>${arrow}</div>`;
     }).join("");
-    const hint = this.stack.length > 1 || s.back ? "Esc back" : "";
-    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}<div class="hint">&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}</div></div>`;
+    const canBack = this.stack.length > 1 || !!s.back;
+    const hint = canBack ? "Esc back" : "";
+    const back = this.touch && canBack ? `<div class="row" data-back="1"><span>&lsaquo; Back</span></div>` : "";
+    const help = this.touch ? "Tap to choose" : `&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}`;
+    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}${back}<div class="hint">${help}</div></div>`;
     if (es[this.cursor]?.kind === "input") this.root.querySelector<HTMLInputElement>("input")?.focus(); // the field under the cursor takes the keyboard
   }
 }

@@ -6,6 +6,7 @@ import { Sfx, sound } from "./audio";
 import { ClientSession, JoinRequest, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
 import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
+import { TouchControls, createTouchControls } from "./touch";
 import { Controller, Setup, buildPanel } from "./panel";
 
 const TICK = 1 / 40; // the sim's fixed step: the original's 0.025 s time base
@@ -90,6 +91,12 @@ async function main() {
     Array.from({ length: MAX_SHIPS }, (_, i) => buildShipMasks(decodeBaseMask(shipsJson.masks[`ship${i + 1}`]), tunables.angleStep));
   let world: World = createWorld(lv.data, makeMasks(), tunables, setup.count, setup.spawns);
 
+  // a phone (or ?touch on a desktop, to try it): one view, the controls on screen under it (DESIGN §14)
+  const coarse = matchMedia("(pointer: coarse)").matches; // a phone or tablet: no split-screen (ADR 0006)
+  const touchMode = coarse || q.has("touch");
+  let touchUi: TouchControls | null = null;
+  const BAND_MIN = 150, BAND_MAX = 260, TOUCH_MAX_W = 480; // control band height limits; widest phone-shaped view (px)
+
   // --- view settings (client only; viewport size is a tunable to discover during dev) ---
   const view = { w: 360, h: 520, scale: 0 /* 0 = auto fit */ }; // per-view size; with 3-4 views the height is halved
   const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -97,7 +104,7 @@ async function main() {
 
   /** One view per ship, bots included: the screen always shows every player (as the original). */
   let session: ClientSession | null = null; // set in online mode (?online): the match is played on a server
-  const viewShips = (): number[] => (session ? [Math.max(0, session.slot)] : world.ships.map((_, i) => i));
+  const viewShips = (): number[] => (session ? [Math.max(0, session.slot)] : touchMode ? [0] : world.ships.map((_, i) => i));
 
   interface Layout { W: number; H: number; views: Rect[]; mini: Rect }
   // Local play: every ship has a view and the middle column holds the minimap with the clock above it and the scores below it.
@@ -118,14 +125,21 @@ async function main() {
   };
   let layout = layoutFor(viewShips().length);
   const resize = () => {
+    let band = 0;
+    if (touchMode) { // the view takes the width of the screen and the height above the control band, drawn 1:1
+      band = Math.max(BAND_MIN, Math.min(BAND_MAX, Math.round(innerHeight * 0.25)));
+      view.w = Math.min(innerWidth, TOUCH_MAX_W); view.h = Math.max(200, innerHeight - band - SCORE_H);
+    }
     layout = layoutFor(viewShips().length);
     canvas.width = layout.W; canvas.height = layout.H;
     const fit = Math.min(innerWidth / layout.W, innerHeight / layout.H);
-    const s = view.scale || (fit >= 1 ? Math.floor(fit) : fit);
+    const s = touchMode ? 1 : view.scale || (fit >= 1 ? Math.floor(fit) : fit);
     canvas.style.width = layout.W * s + "px"; canvas.style.height = layout.H * s + "px";
     ctx.imageSmoothingEnabled = false;
+    touchUi?.layout(layout.W * s, band);
   };
   addEventListener("resize", resize);
+  addEventListener("orientationchange", resize);
 
   // --- input ---
   const down = new Set<string>();
@@ -186,6 +200,7 @@ async function main() {
   addEventListener("blur", () => down.clear());
   addEventListener("pointerdown", () => sfx.unlock());
   const any = (c: string[]) => c.some((k) => down.has(k));
+  const touchBits = () => touchUi?.bits() ?? 0;
   const humanInput = (i: number) => {
     const humans = setup.controllers.slice(0, setup.count).filter((c) => c === "human").length;
     // a lone human can use any key set; with several humans, ship i uses key set i
@@ -195,10 +210,10 @@ async function main() {
       bits |= (any(k.left) ? Input.LEFT : 0) | (any(k.right) ? Input.RIGHT : 0) | (any(k.thrust) ? Input.THRUST : 0) |
         (any(k.shield) ? Input.SHIELD : 0) | (any(k.fire) ? Input.FIRE : 0);
     }
-    return bits;
+    return humans === 1 ? bits | touchBits() : bits;
   };
   const anyKeysInput = () => {
-    let bits = 0;
+    let bits = touchBits();
     for (const k of KEYS) {
       bits |= (any(k.left) ? Input.LEFT : 0) | (any(k.right) ? Input.RIGHT : 0) | (any(k.thrust) ? Input.THRUST : 0) |
         (any(k.shield) ? Input.SHIELD : 0) | (any(k.fire) ? Input.FIRE : 0);
@@ -214,7 +229,6 @@ async function main() {
   const menu = new Menu(document.getElementById("menu")!);
   let started = false; // a game is on screen (local or online): Esc then opens the game menu instead of the main menu
   const resume = () => { menu.hide(); state.paused = false; sfx.setPaused(false); };
-  const coarse = matchMedia("(pointer: coarse)").matches; // a phone or tablet: no split-screen (ADR 0006)
   const openMenu = () => {
     if (session && (session.error || session.state === "closed")) { leaveOnline(); return; } // a failed join: back to the menu
     if (!started) { sfx.setPaused(true); menu.show("main"); return; } // the demo match behind the main menu runs silent
@@ -222,6 +236,21 @@ async function main() {
     menu.show("gamemenu");
   };
   const leaveLocal = () => { started = false; state.paused = false; sfx.stopAll(); sfx.setPaused(true); demoSetup(); restart(); menu.show("main"); };
+  menu.touch = touchMode;
+  if (touchMode) {
+    touchUi = createTouchControls(document.getElementById("touch")!, openMenu);
+    touchUi.show(true);
+    document.getElementById("help")!.classList.add("hidden");
+    const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
+    if (q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
+    if (q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
+    (window as unknown as { __touch?: TouchControls }).__touch = touchUi; // for tests and the console
+    // The phone's Back button (or back swipe) is Esc: close or step back in the menu, or open the game menu in a game.
+    // A browser only honours history entries that a touch added, so one is added at the next touch after each Back.
+    let armed = false;
+    addEventListener("pointerdown", () => { if (!armed) { history.pushState({ mayhem: 1 }, ""); armed = true; } });
+    addEventListener("popstate", () => { armed = false; if (menu.visible) menu.escape(); else openMenu(); });
+  }
   menu.onEscape = () => {
     const id = menu.current.id;
     if (id === "gamemenu") resume();
@@ -273,7 +302,7 @@ async function main() {
 
   menu.addScreen({ id: "main", title: "MAYHEM ONLINE", entries: [
     { kind: "action", label: "Quick play - online arena", run: () => goOnline({ mode: "arena" }) },
-    { kind: "action", label: "Local play", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => coarse },
+    { kind: "action", label: "Local play", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => touchMode },
     { kind: "screen", label: "Online play", screen: "online" },
     { kind: "screen", label: "Settings", screen: "settings" },
     { kind: "screen", label: "Credits", screen: "credits" },
@@ -323,8 +352,13 @@ async function main() {
   menu.addScreen({ id: "gamemenu", title: "GAME MENU", entries: [
     { kind: "action", label: "Resume", run: resume },
     { kind: "text", label: () => (session?.room && session.room !== "ARENA" ? `Game ${session.room}` : session ? "The arena" : "Local game"), },
-    { kind: "action", label: "Leave game", run: () => (session ? leaveOnline() : leaveLocal()) },
+    { kind: "screen", label: "Leave game", screen: "confirmleave" },
     { kind: "screen", label: "Settings", screen: "settings" },
+  ] });
+  // leaving ends your match, so it asks first; No is the first row, so Enter by accident keeps you playing, and Esc / Back returns to the game menu
+  menu.addScreen({ id: "confirmleave", title: "LEAVE THE GAME?", entries: [
+    { kind: "action", label: "No, keep playing", run: resume },
+    { kind: "action", label: "Yes, leave", run: () => (session ? leaveOnline() : leaveLocal()) },
   ] });
   menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
@@ -332,13 +366,18 @@ async function main() {
       set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },
     { kind: "screen", label: "Controls", screen: "controls" },
   ] });
+  const keys = () => touchMode;
   menu.addScreen({ id: "controls", title: "CONTROLS", entries: [
-    { kind: "text", label: "P1  Z X C V G   (left right thrust shield fire)" },
-    { kind: "text", label: "P2  arrows + Space" },
-    { kind: "text", label: "P3  B N , M L" },
-    { kind: "text", label: "P4  Y U O I 0" },
-    { kind: "text", label: "A lone human can use any set." },
-    { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel" },
+    { kind: "text", label: "Left thumb: slide left or right to turn", hidden: () => !touchMode },
+    { kind: "text", label: "Right thumb: Fire, Thrust, Shield", hidden: () => !touchMode },
+    { kind: "text", label: "Between Fire and Thrust: both at once", hidden: () => !touchMode },
+    { kind: "text", label: "Hold Fire to keep shooting", hidden: () => !touchMode },
+    { kind: "text", label: "P1  Z X C V G   (left right thrust shield fire)", hidden: keys },
+    { kind: "text", label: "P2  arrows + Space", hidden: keys },
+    { kind: "text", label: "P3  B N , M L", hidden: keys },
+    { kind: "text", label: "P4  Y U O I 0", hidden: keys },
+    { kind: "text", label: "A lone human can use any set.", hidden: keys },
+    { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel", hidden: keys },
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
     { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, the Amiga game." },
@@ -543,7 +582,7 @@ async function main() {
    * Online: one strip across the top of your view. Local: the middle column, clock above the minimap, scores below it.
    */
   function drawScoreboard() {
-    const w = world, timed = w.tunables.timeLimitTicks > 0, online = !!session;
+    const w = world, timed = w.tunables.timeLimitTicks > 0, online = layout.mini.w === 0; // one view, no minimap: the strip across the top
     const stats = (s: (typeof w.ships)[number]) => (timed ? `K${s.kills} D${s.deaths}` : s.out ? "OUT" : `lives ${s.lives}`);
     const left = Math.max(0, w.tunables.timeLimitTicks - w.tick), secs = Math.ceil(left / 40);
     const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`, clockCol = left < 40 * 30 ? "#f66" : "#ddd";
@@ -551,12 +590,13 @@ async function main() {
     if (online) {
       ctx.fillStyle = "#000"; ctx.fillRect(0, 0, layout.W, SCORE_H);
       ctx.fillStyle = "#333"; ctx.fillRect(0, SCORE_H - 1, layout.W, 1);
-      const clockW = timed ? 44 : 0, seg = (layout.W - clockW - 8) / w.ships.length, y = SCORE_H / 2 - 0.5;
+      const edge = touchMode ? 50 : 6; // on a phone the menu button sits in the top right corner
+      const clockW = timed ? 44 : 0, seg = (layout.W - clockW - edge - 2) / w.ships.length, y = SCORE_H / 2 - 0.5;
       w.ships.forEach((s, i) => {
         ctx.fillStyle = SHIP_COLORS[i];
-        ctx.fillText(`${i === session!.slot ? ">" : ""}P${i + 1} ${stats(s)}`, 6 + i * seg, y);
+        ctx.fillText(`${i === (session ? session.slot : 0) ? ">" : ""}P${i + 1} ${stats(s)}`, 6 + i * seg, y);
       });
-      if (timed) { ctx.fillStyle = clockCol; ctx.textAlign = "right"; ctx.fillText(clock, layout.W - 6, y); }
+      if (timed) { ctx.fillStyle = clockCol; ctx.textAlign = "right"; ctx.fillText(clock, layout.W - edge, y); }
     } else {
       const cx = layout.views[0].w + MAP_GAP / 2, m = layout.mini;
       ctx.textAlign = "center";
@@ -571,14 +611,14 @@ async function main() {
     if (session && !(session.state === "playing" && session.world)) { drawStatus(); return; }
     const vs = viewShips();
     vs.forEach((shipIdx, k) => drawView(layout.views[k], shipIdx, alpha));
-    if (!session) drawMinimap(layout.mini, alpha);
+    if (layout.mini.w > 0) drawMinimap(layout.mini, alpha);
     drawScoreboard();
 
     ctx.fillStyle = "#ccc"; ctx.font = "10px monospace";
     if (session) {
       const p = session.predictor!;
       ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
-    } else if (!document.getElementById("panel")!.classList.contains("hidden") || state.paused) { // dev info: with the Tab panel open, or paused
+    } else if (!touchMode && (!document.getElementById("panel")!.classList.contains("hidden") || state.paused)) { // dev info: with the Tab panel open, or paused
       const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
       ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
     }

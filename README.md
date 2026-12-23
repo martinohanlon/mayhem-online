@@ -4,18 +4,74 @@ A rebuild of **Mayhem 2** (the classic Amiga 2–4 player gravity-flight shooter
 
 Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [docs/DESIGN.md](docs/DESIGN.md).
 
-**Status: playable prototype — 2–4 ships (humans and/or simple bots) on all 6 levels, started from a game menu, in the browser.** Not yet the complete game.
+**Status: playable prototype.** 2–4 ships (people and/or bots) on all 6 levels, in the browser on a desktop or a phone: local split-screen play, online play against other people (an always-on arena, or a game you host and share by a 4 letter code), and touch controls. Not yet the complete game.
 
-## Run it
+## Install and run
 
-Requires Node 20+ and pnpm.
+You need **Node 20 or newer** (22 is what the Docker image uses) and **pnpm**. If you do not have pnpm: `corepack enable` (ships with Node) or `npm install -g pnpm`.
+
+```sh
+git clone <this repository>
+cd mayhem-online
+pnpm install
+```
+
+### Play on your own machine
+
+```sh
+pnpm dev                  # the game, at http://localhost:5173  (local play, split-screen, against bots)
+pnpm dev:server           # also start the game server, on port 8787, for online play
+```
+
+Open `http://localhost:5173`. **Local play** needs only `pnpm dev`. **Quick play - online arena**, **Host a game** and **Join a game** need the game server too: the dev client looks for it on the same computer at port 8787.
+
+To try online play alone, open the page in two browser windows. To try it from a phone on the same Wi-Fi, run `pnpm dev --host` and open the Network address it prints; the phone reaches the server at the same address on port 8787. Allow Node through the Windows firewall (Private networks) if the phone cannot connect.
+
+### Host it for other players
+
+One process serves the built game **and** the online game on one port, so this is all a server needs:
 
 ```sh
 pnpm install
-pnpm dev          # http://localhost:5173
-pnpm test         # core simulation tests
-pnpm typecheck
+pnpm build                # builds the client into packages/client/dist
+pnpm dev:server           # serves the game and the arena on http://<this machine>:8787
 ```
+
+(`pnpm dev:server` runs the server with `tsx`, which is a dev dependency, so install with a plain `pnpm install`, not `--prod`.) Players open `http://<your address>:8787/` and choose **Quick play - online arena**.
+
+With Docker:
+
+```sh
+docker build -t mayhem-online .
+docker run -d --restart unless-stopped -p 8787:8787 mayhem-online
+```
+
+What the server does:
+
+- **The arena.** One always-on game called ARENA: 4 seats, open to anyone, a 5 minute match on a different map each time, then a new match after 5 seconds. A seat nobody has is played by a bot, and a person who joins takes over a bot's seat. If all 4 seats hold people, the next player is told "arena full" and goes back to the menu; they can **Host a game** instead.
+- **Hosted games.** Anyone can host a game from the menu and share the 4 letter code (or the invite link in the lobby). These are separate from the arena; the server allows up to 100 at once.
+- **Settings**, as environment variables: `PORT` (default 8787), `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `MAX_ROOMS` (default 100), `STATIC` (the folder of the built client, if it is somewhere else) and `ASSETS`.
+- **Health check:** `GET /health` answers `ok rooms=<n>`, handy for a monitor or a load balancer.
+
+On the open internet:
+
+- Open or forward the port (8787, or whatever `PORT` is) on the firewall or cloud security group.
+- For `https://` put a reverse proxy in front (Caddy, nginx, Cloudflare and so on) with a certificate. It must pass **WebSocket** upgrades through to the server. The page then connects with `wss://` on its own, because the game finds the server at the same address as the page. Phones and many browsers need `https` for good behaviour, so do this for anything public.
+- The server keeps all state in memory: restarting it ends every game in progress, and nothing is stored on disk.
+
+### Play on a phone
+
+Open the game's address in the phone's browser and choose **Quick play - online arena**. The screen is one view with the controls under it: slide a thumb on the left side to turn, and use **Fire**, **Thrust** and **Shield** on the right (the strip where Fire and Thrust overlap does both; hold Fire to keep shooting). The phone's Back button opens the game menu. Hold the phone upright. (Install-to-home-screen is not built yet.)
+
+### Tests
+
+```sh
+pnpm test         # simulation, protocol and server tests (about two minutes)
+pnpm typecheck
+pnpm build
+```
+
+The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) drive a real browser; their headers say how to run them.
 
 ### Controls
 
@@ -29,6 +85,8 @@ pnpm typecheck
 | Fire | G | Space / Enter | L | 0 |
 
 If there is only one human, they can use any of the key sets (so arrows + Space work for P1).
+
+On a phone the on-screen controls replace the keys (see **Play on a phone** above).
 
 Other keys: **1–4** cycle that ship between *human → turret bot → hunter bot*; **+ / −** change the number of ships (2–4); **R** restart (also after game over); **P** pause; **`\`** single-step; **T** slow-mo; **Tab** show/hide the panel. Default: P1 human, the rest hunter bots. URL options: `?players=3`, `?spawns=0,2,4` (spawn platform per ship).
 
@@ -63,7 +121,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Gamepad input, better bots, touch controls, networking. (DCA turrets are deliberately out of v1.)
+Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena. (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
@@ -72,6 +130,8 @@ Gamepad input, better bots, touch controls, networking. (DCA turrets are deliber
 - Angles are integer degrees multiples of 8 until a landing resets to 0, as in the original.
 
 ## Progress log
+
+- **Mobile layout and touch controls** — on a phone (or `?touch` on a desktop) one portrait view with the controls under it: a slide pad for turning (with a dead zone), Fire, Thrust, Shield and a Fire + Thrust target, each lighting on its own; holding Fire auto-fires slower than tapping; the phone's Back button works as Esc; Leave game asks Yes or No first. Layout and reasoning: [docs/DESIGN.md](docs/DESIGN.md) section 14.
 
 - **Online menu and arena** — Play online in the menu (join the always-on arena (5 minute matches, a new map every match), host a game, join by code); the host sets the seats (human, bot or any), bot difficulty, level, Lives or Time, and starts the game from a lobby; Esc in an online game opens a menu with Leave; bots no longer crash by tilting over their own pad on take-off.
 - **M3 online** — authoritative 40 Hz server over WebSocket, client prediction with whole-world re-simulation, lag/loss simulator and net overlay, hosted games with a lobby (`&room=CODE`), bots in the seats nobody takes, a person can take an `any` seat mid-match, and a Docker image that serves the client and the game on one port. Try: `pnpm dev:server`, `pnpm dev`, open `/?online&arena` in two windows (`&lag=100&loss=5` simulates a bad link), or `docker build -t mayhem-online . && docker run -p 8787:8787 mayhem-online` and open `http://localhost:8787/?online&arena`.

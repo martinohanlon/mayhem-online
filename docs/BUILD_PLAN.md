@@ -4,7 +4,7 @@ It refines the phases in [DESIGN.md §8](DESIGN.md) into milestones that can eac
 
 ## Where we are
 
-Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbies, a rolling timed arena, game modes and scoring, the new menu flow of [DESIGN §13](DESIGN.md), a scoreboard and a container image: items 3.1 to 3.13). Next: Martin's M3 gate play-test (walk every path in the DESIGN §13.2 tables), then milestone 4 (mobile).
+Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbies, a rolling timed arena, game modes and scoring, the new menu flow of [DESIGN §13](DESIGN.md), a scoreboard and a container image: items 3.1 to 3.13). Milestone 4 has begun: the phone layout and touch controls (4.1 and 4.2) are built in the browser and Martin has played them on a real phone ("it's good"); the dead zone is settled. Still to do: Martin's M3 gate play-test (walk every path in the DESIGN §13.2 tables), then the rest of milestone 4.
 
 ## Milestone 1 — Complete the local game (web, 1 device)
 
@@ -68,8 +68,8 @@ Gate: Martin plays across a real network with simulated 100 ms and 5% loss; own-
 
 Goal: portrait, touch, solo against bots. Local multiplayer stays web only. On a phone the way in is Quick play (and hosting or joining a game); Local play is hidden ([DESIGN §13.4](DESIGN.md), question 8).
 
-- 4.1 Portrait layout and the viewport size, which is still to be discovered. Keep it a tunable. (M)
-- 4.2 Touch controls: thrust, rotate, fire and shield; design and tune by feel. (M–L)
+- 4.1 Portrait layout and the viewport size, which is still to be discovered. Keep it a tunable. **Built: the view fills the screen width above the control band.** (M)
+- 4.2 Touch controls: thrust, rotate, fire and shield; design and tune by feel (layout and controls: [DESIGN §14](DESIGN.md)). **Built in the browser and play-tested on a real phone: good.** (M–L)
 - 4.3 Mobile audio: autoplay unlock, silent-switch and interruption handling, mixing for small speakers. (S)
 - 4.4 PWA, then Capacitor wrapper for iOS/Android. (M)
 - 4.5 Performance pass on a mid-range phone: mask collisions, bot pathfinding grid, canvas draw cost. (M)

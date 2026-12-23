@@ -122,7 +122,7 @@ A build-time tool turns the legacy assets into runtime assets:
 - Bullets/debris drawn as sprites/points in the renderer, not burned into the level bitmap.
 
 ### 3.5 Input
-Five actions → very touch-friendly: two thumbs, left = rotate L/R, right = thrust/shield/fire. Keyboard and gamepad mappings carry over from the old defaults (README table). Input is sampled once per sim tick and sent as a 5-bit bitfield, which is also the entire network input payload.
+Five actions → very touch-friendly: two thumbs, left = rotate L/R, right = thrust/shield/fire. Keyboard and gamepad mappings carry over from the old defaults (README table). Input is sampled once per sim tick and sent as a 5-bit bitfield, which is also the entire network input payload. On a phone see §14.
 
 ---
 
@@ -377,9 +377,81 @@ flowchart TD
 3. **Kill credit:** a kill is a ship destroyed by another ship's bullet. A wall crash, debris, ramming and hitting yourself count as a death and give nobody a kill. Built in 3.9.
 4. **Player types:** Human = a person on this device (local) or a seat reserved for a person (online); Bot; Any = open, a person may take it before the host starts, otherwise a bot plays it. Local play offers only human and bot. (3.10)
 5. **Joining a hosted game that has started:** allowed only into seats set to `any`; `bot` and `human` seats stay as they are. (3.10)
-6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. (3.12)
+6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. Leave game asks "Leave the game?" with No, keep playing (the first row) and Yes, leave. (3.12)
 7. **Random level:** in a hosted game the server picks when the game starts and the lobby shows it; in local play it is picked at start. (3.12)
 8. **Mobile:** Quick play is the phone's way in and Local play is hidden on phones, as ADR 0006 says. (M4)
+
+---
+
+## 14. Mobile layout and touch controls (proposed 2026-12-23, from Martin's sketch)
+
+Status: built in the browser (milestone 4.1 and 4.2, see ARCHITECTURE section 6, Touch) and now being tuned by feel. The numbers are starting points: `?dead=` and `?autofire=` try other values. Added when building: the phone's Back button acts as Esc, and menus get a tappable Back row.
+
+### 14.1 Layout
+
+Portrait only. The game view fills the top of the screen and the controls sit in a band along the bottom, where both thumbs rest. There is no minimap on a phone (as decided for online play in 13.2); the one-line scoreboard strip across the top is the only HUD apart from the ship's own fuel and shield gauges.
+
+```
++--------------------------------+
+| 0:42   K 3  D 1  K 0  D 2   [=]|  <- strip: clock, scores, pause/menu
+|--------------------------------|
+|                                |
+|                                |
+|                                |
+|          GAME VIEW             |
+|     (one camera, follows       |
+|      your ship; portrait)      |
+|                                |
+|                                |
+|                                |
+|   fuel ||||||||   shield |||   |  <- gauges (drawn over the view)
++--------------------------------+
+|  <-  |  ->      F  [F+T]  T   S |
+| (    :    )    (  )(  )(  ) ( ) |  <- control band, about 25% of height
++--------------------------------+
+  slide pad          fire cluster
+```
+
+Zoomed in on the control band (Martin's sketch, tidied):
+
+```
+ LEFT THUMB                        RIGHT THUMB
+
+ +---------------------+         ___     ___
+ |  <--    dead   -->  |        /   \___/   \     ___
+ |  LEFT   zone  RIGHT |       |  F  | * |  T |   /   \
+ |  ...slide across... |        \___/ ___ \___/   | S |
+ +---------------------+            ^              \___/
+                              combo: fire + thrust
+```
+
+- Left thumb: one wide pad. The thumb can start on either side and slide across without lifting; the pad behaves like a single control with three states: left, none (dead zone in the middle), right. It is not two buttons, so rolling the thumb from left to right never has a gap where neither is pressed except the dead zone itself.
+- Right thumb, left to right: **Fire**, **Thrust**, **Shield**. Fire and Thrust touch in the middle and the overlap is a fourth, combined target: **Thrust + Fire**, so a ship can thrust and shoot at once with one thumb.
+- A small pause/menu button in the top-right of the strip opens the in-game menu of 13.2 (Resume, Leave game, Settings).
+
+### 14.2 Behaviour
+
+| Control | Rule |
+|---|---|
+| Slide pad | Position of the finger decides the state. Left of the dead zone = rotate left, right of it = rotate right, inside it = nothing. The dead zone is about 20% of the pad width, centred. The finger is captured on touch-down, so sliding past the edge of the pad stays at left or right. Starts as an absolute pad (the centre is always the centre); a relative pad whose centre is where the thumb lands is an alternative to try if absolute feels cramped |
+| Thrust | Held while touched |
+| Shield | Held while touched. Shield stops thrust and fire in the sim already (Q1 and Q3), so a thumb rolling from Thrust onto Shield behaves as expected |
+| Fire | A touch fires once at once; keeping it held then **auto-fires** at a slower rate than a person can tap by hand, so tapping faster beats holding. Starting values: first shot on touch-down, then one shot every 10 ticks (4 a second); a quick tapper can manage about 6 to 8 a second |
+| Thrust + Fire | Holds Thrust and auto-fire together |
+
+Sim constraint that shapes this: the sim fires only on the **press edge** of the fire bit (Q3, kept), and each shot costs fuel. Auto-fire is therefore a client-side pulse: the client sets the fire bit for 2 ticks, clears it for the rest of the interval, and sends that. The network input is still the same 5-bit field and the sim and server do not change; the pulse obeys the same human-rate rule as bots (bots may only produce inputs a human could), because it is no faster than a thumb can tap.
+
+Both thumbs work at once, so the input code needs per-finger tracking (pointer events with capture), `touch-action: none`, no page scroll, zoom or long-press menu, and a re-check when a finger slides off one target onto another (Thrust to Shield, Fire or Thrust to Thrust + Fire).
+
+### 14.3 Open points to settle by playing
+
+1. Auto-fire interval: 10 ticks to start; the fuel cost per shot makes holding fire expensive, so it may want to be slower still.
+2. Size of the dead zone, and absolute versus relative slide pad.
+3. Button sizes and spacing for small hands and big phones; the overlap target for Thrust + Fire is the fiddly one.
+4. A left-handed setting that mirrors the bands (slide pad right, fire cluster left): cheap to add, can wait.
+5. Whether to show faint labels (L, R, F, T, S) on the controls or icons only.
+6. Haptic tick on press where the browser allows it.
+7. Landscape on a phone is out of scope for v1: the maps are portrait.
 
 ---
 
