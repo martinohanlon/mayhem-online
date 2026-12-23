@@ -9,7 +9,10 @@
 # game at http://mayhem:8787 over the private network that compose makes between the two containers.
 services:
   mayhem:
-    build: ..                      # the repo's Dockerfile: builds the client and runs the game server on port 8787
+    build:                         # the repo's Dockerfile: builds the client and runs the game server on port 8787
+      context: ..
+      args:
+        GIT_SHA: ${GIT_SHA:-}      # shown as the build id on the main menu
     image: mayhem-online
     restart: unless-stopped
     environment:

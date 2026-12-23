@@ -17,7 +17,7 @@ export type Entry =
   /** a short line of text typed in (a real input element, so phones show their keyboard); Enter calls `submit` */
   | { kind: "input"; label: string; get: () => string; set: (v: string) => void; max: number; submit: () => void; hidden?: () => boolean };
 
-export interface MenuScreen { id: string; title: string | (() => string); entries: Entry[]; back?: string }
+export interface MenuScreen { id: string; title: string | (() => string); entries: Entry[]; back?: string; /** small print under the hint, e.g. the version */ footer?: string }
 
 export class Menu {
   private screens = new Map<string, MenuScreen>();
@@ -158,7 +158,7 @@ export class Menu {
     const hint = canBack ? "Esc back" : "";
     const back = this.touch && canBack ? `<div class="row" data-back="1"><span>&lsaquo; Back</span></div>` : "";
     const help = this.touch ? "Tap to choose" : `&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}`;
-    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}${back}<div class="hint">${help}</div></div>`;
+    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}${back}<div class="hint">${help}</div>${s.footer ? `<div class="hint foot">${esc(s.footer)}</div>` : ""}</div>`;
     if (es[this.cursor]?.kind === "input") this.root.querySelector<HTMLInputElement>("input")?.focus(); // the field under the cursor takes the keyboard
   }
 }

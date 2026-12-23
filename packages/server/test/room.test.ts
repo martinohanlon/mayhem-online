@@ -77,8 +77,11 @@ describe("room", () => {
     let emptied = 0;
     (g.room as unknown as { opts: { onEmpty?: () => void } }).opts.onEmpty = () => { emptied++; };
     const w = g.room.world!;
+    const news: string[] = [];
+    g.clients[0].onPresence = (slot, joined) => { news.push(`${slot}${joined ? "+" : "-"}`); };
     g.clients[1].close();
     g.run(300);
+    expect(news).toEqual(["1-"]); // the other player is told that player 2 left (a bot has the ship)
     expect(g.room.world).toBe(w); // the match carries on
     expect(g.room.have).toBe(1);
     // the abandoned ship is flown by a bot: it burns fuel and moves without any input from a human
@@ -95,6 +98,7 @@ describe("room", () => {
     expect(c2.state).toBe("playing");
     expect(c2.slot).toBe(1);
     expect(c2.bots).toEqual([false, false]);
+    expect(news).toEqual(["1-", "1+"]); // ... and that someone took it over again
     expect(c2.world!.tick).toBeGreaterThan(w.tick - 10);
     expect(Math.abs(c2.world!.tick - g.clients[0].world!.tick)).toBeLessThan(4);
     g.clients[0].close(); g.clients[1].close();

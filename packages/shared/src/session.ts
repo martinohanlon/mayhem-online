@@ -49,6 +49,8 @@ export class ClientSession {
   room = "";
   /** which ships are bots in the current match */
   bots: boolean[] = [];
+  /** another person took ship `slot` over from a bot (`joined`), or left and a bot has it again */
+  onPresence?: (slot: number, joined: boolean) => void;
   /** the seat types of this room, and the last `wait` news: who is here, who is host, and whether the host may start */
   seats: SeatType[] = [];
   waiting = { seats: [] as SeatType[], filled: [] as boolean[], have: 0, need: 0, host: 0, canStart: false };
@@ -118,6 +120,12 @@ export class ClientSession {
         this.level = m.config.level; this.loading = true;
         const r = this.o.prepare(m.config.level);
         if (r) r.then(() => { if (this.state !== "closed") begin(); }, (e) => { this.error = String(e); this.close(); }); else begin();
+        break;
+      }
+      case "who": {
+        const was = this.bots;
+        this.bots = m.bots;
+        m.bots.forEach((b, i) => { if (i !== this.slot && was[i] !== undefined && was[i] !== b) this.onPresence?.(i, !b); });
         break;
       }
       case "pong": {

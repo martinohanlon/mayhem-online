@@ -5,6 +5,9 @@ FROM node:22-alpine
 RUN corepack enable
 WORKDIR /app
 COPY . .
+# the build id on the main menu (the image has no .git): GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
 RUN pnpm install --frozen-lockfile && pnpm build
 ENV PORT=8787 NODE_ENV=production
 EXPOSE 8787

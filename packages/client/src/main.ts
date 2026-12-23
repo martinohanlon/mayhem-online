@@ -15,6 +15,7 @@ const MAX_SHIPS = 4;
 const MAP_GAP = 110; // centre column holding the shared minimap (the original used 10% of screen width)
 const ROW_GAP = 6;
 const MINI_SCALE = 8; // minimap = level / 8 (99x150 for level 1)
+const NOTICE_MS = 3500; // how long the "Player 3 joined" banner stays on the scoreboard
 const SCORE_H = 22; // online: height of the scoreboard strip across the top of the one view
 const SHIP_COLORS = ["#e44", "#4d4", "#58f", "#fd3"];
 
@@ -300,9 +301,9 @@ async function main() {
     navigator.clipboard?.writeText(inviteLink()).then(() => { copied = true; menu.render(); setTimeout(() => { copied = false; menu.render(); }, 1500); }, () => {});
   };
 
-  menu.addScreen({ id: "main", title: "MAYHEM ONLINE", entries: [
+  menu.addScreen({ id: "main", title: "MAYHEM ONLINE", footer: `version ${__BUILD__}`, entries: [
     { kind: "action", label: "Quick play - online arena", run: () => goOnline({ mode: "arena" }) },
-    { kind: "action", label: "Local play", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => touchMode },
+    { kind: "action", label: "Local play - split screen", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => touchMode },
     { kind: "screen", label: "Online play", screen: "online" },
     { kind: "screen", label: "Settings", screen: "settings" },
     { kind: "screen", label: "Credits", screen: "credits" },
@@ -380,8 +381,7 @@ async function main() {
     { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel", hidden: keys },
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
-    { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, the Amiga game." },
-    { kind: "text", label: "Credits to be written." },
+    { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." },
   ] });
   // a match started from a URL (?level= or ?players=) skips the menu: handy for testing
   if (q.has("online") || q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
@@ -411,6 +411,8 @@ async function main() {
       prepare: async (level) => { lv = await loadLevel(level - 1); levelIdx = level - 1; setup.level = levelIdx; resize(); },
       makeWorld: (c) => createWorld(lv.data, makeMasks(), { ...c.tunables }, c.ships, c.spawns, c.seed),
     });
+    session.onPresence = (slot, joined) => { notice = { text: joined ? `Player ${slot + 1} joined` : `Player ${slot + 1} left, a bot takes over`, slot, until: performance.now() + NOTICE_MS }; };
+    notice = null;
     (window as unknown as { __session?: ClientSession; __sfx?: Sfx }).__session = session; // for tests and the console
     (window as unknown as { __sfx?: Sfx }).__sfx = sfx;
     started = true; lobbyOpen = false; menu.hide(); state.paused = false; sfx.setPaused(false); counted = false;
@@ -581,6 +583,29 @@ async function main() {
    * The scoreboard. A lives game shows lives left per ship; a timed game shows kills and deaths and the time left.
    * Online: one strip across the top of your view. Local: the middle column, clock above the minimap, scores below it.
    */
+  let notice: { text: string; slot: number; until: number } | null = null;
+  function drawNotice(x: number, y: number, w: number, h: number) {
+    if (!notice || performance.now() > notice.until) return;
+    ctx.fillStyle = "#000"; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = SHIP_COLORS[notice.slot]; ctx.globalAlpha = 0.25; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1;
+    ctx.fillStyle = SHIP_COLORS[notice.slot]; ctx.font = "bold 12px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(notice.text, x + w / 2, y + h / 2 - 0.5);
+  }
+  /** A 12 px head in the ship's colour: a person (round head, shoulders) or a bot (square head, eyes, antenna). Drawn, not a font glyph, so it takes the colour. */
+  function drawHead(x: number, cy: number, bot: boolean, col: string) {
+    ctx.fillStyle = col;
+    if (bot) {
+      ctx.fillRect(x + 5, cy - 6, 2, 2); ctx.fillRect(x + 5.5, cy - 5, 1, 2); // antenna
+      ctx.fillRect(x + 1, cy - 3, 10, 8); // head
+      ctx.fillRect(x - 1, cy, 2, 3); ctx.fillRect(x + 11, cy, 2, 3); // ears
+      ctx.fillStyle = "#000"; ctx.fillRect(x + 3, cy - 1, 2, 2); ctx.fillRect(x + 7, cy - 1, 2, 2); ctx.fillRect(x + 3, cy + 3, 6, 1); // eyes, mouth
+      ctx.fillStyle = col; // the caller draws the score text next, in the ship colour
+    } else {
+      ctx.beginPath(); ctx.arc(x + 6, cy - 2.5, 3.2, 0, Math.PI * 2); ctx.fill(); // head (the person spans the same cy-6 .. cy+5 as the bot)
+      ctx.beginPath(); ctx.ellipse(x + 6, cy + 5, 5.5, 4.2, 0, Math.PI, 0); ctx.fill(); // shoulders
+    }
+  }
+  const isBot = (i: number) => (session ? !!session.bots[i] : setup.controllers[i] !== "human");
   function drawScoreboard() {
     const w = world, timed = w.tunables.timeLimitTicks > 0, online = layout.mini.w === 0; // one view, no minimap: the strip across the top
     const stats = (s: (typeof w.ships)[number]) => (timed ? `K${s.kills} D${s.deaths}` : s.out ? "OUT" : `lives ${s.lives}`);
@@ -594,21 +619,30 @@ async function main() {
       const clockW = timed ? 44 : 0, seg = (layout.W - clockW - edge - 2) / w.ships.length, y = SCORE_H / 2 - 0.5;
       w.ships.forEach((s, i) => {
         ctx.fillStyle = SHIP_COLORS[i];
-        ctx.fillText(`${i === (session ? session.slot : 0) ? ">" : ""}P${i + 1} ${stats(s)}`, 6 + i * seg, y);
+        const x = 6 + i * seg;
+        if (i === (session ? session.slot : 0)) ctx.fillText(">", x, y); // you
+        drawHead(x + 11, SCORE_H / 2 - 0.5, isBot(i), SHIP_COLORS[i]);
+        ctx.fillText(stats(s), x + 27, y);
       });
       if (timed) { ctx.fillStyle = clockCol; ctx.textAlign = "right"; ctx.fillText(clock, layout.W - edge, y); }
+      drawNotice(0, 0, layout.W - (touchMode ? 44 : 0), SCORE_H - 1); // a joiner or leaver replaces the scores for a few seconds
     } else {
       const cx = layout.views[0].w + MAP_GAP / 2, m = layout.mini;
       ctx.textAlign = "center";
       if (timed) { ctx.font = "bold 16px monospace"; ctx.fillStyle = clockCol; ctx.fillText(clock, cx, m.y - 12); ctx.font = "bold 12px monospace"; }
-      w.ships.forEach((s, i) => { ctx.fillStyle = SHIP_COLORS[i]; ctx.fillText(`P${i + 1} ${stats(s)}`, cx, m.y + m.h + 16 + i * 16); });
+      w.ships.forEach((s, i) => {
+        ctx.fillStyle = SHIP_COLORS[i];
+        const y = m.y + m.h + 16 + i * 16, tw = ctx.measureText(stats(s)).width, x0 = Math.round(cx - (15 + tw) / 2);
+        drawHead(x0, y, isBot(i), SHIP_COLORS[i]);
+        ctx.textAlign = "left"; ctx.fillText(stats(s), x0 + 16, y); ctx.textAlign = "center";
+      });
     }
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   }
 
   function render(alpha: number) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, layout.W, layout.H);
-    if (session && !(session.state === "playing" && session.world)) { drawStatus(); return; }
+    if (session && !(session.state === "playing" && session.world)) { if (!menu.visible) drawStatus(); return; } // the lobby menu says it all
     const vs = viewShips();
     vs.forEach((shipIdx, k) => drawView(layout.views[k], shipIdx, alpha));
     if (layout.mini.w > 0) drawMinimap(layout.mini, alpha);

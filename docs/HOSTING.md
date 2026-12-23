@@ -136,6 +136,53 @@ In the Cloudflare dashboard the tunnel shows **Healthy**. Then from any other de
 2. Open **https://mayhem-game.net/**, choose **Quick play - online arena**, and play.
 3. Open it on a second device and check you both land in the arena, and that touch controls work on the phone.
 
+## Updating the game
+
+Do this each time there is a new version to put live. It takes a couple of minutes (the build is the slow part), and the site is only down for the few seconds while the game container restarts. The tunnel stays up the whole time, so players see the game reconnect, not a Cloudflare error page.
+
+1. On your PC, commit and push the change to the branch the Pi follows. Until the first release that is `development`. After it, the Pi should follow `main` (see "Which branch" below).
+2. On the Pi:
+
+   ```sh
+   cd ~/mayhem-online/deploy
+   git pull
+   GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
+   ```
+
+   `GIT_SHA` is the build id the main menu shows. Leave it off and the menu says `unknown`.
+3. Check it:
+
+   ```sh
+   docker compose ps                  # mayhem and cloudflared both "running", mayhem "healthy" after a few seconds
+   curl localhost:8787/health         # ok rooms=1
+   ```
+
+   Then open https://mayhem-game.net, reload the page (a phone may need a hard refresh or a closed tab), and check the **version** line at the bottom of the main menu shows the commit you just pushed.
+4. Tidy up now and then, because every update leaves the old image behind: `docker image prune -f`.
+
+**What players notice.** An update ends the matches in progress, because the server keeps everything in memory. The arena starts again at once. A player who is mid-game gets disconnected and goes back to the menu. If a new version changes the protocol, a browser tab that still has the old page open gets "protocol mismatch" until it reloads. Update when nobody is playing if you can.
+
+**If something goes wrong.** Roll back to the last good version, and rebuild:
+
+```sh
+git log --oneline -5               # find the last good commit
+git checkout <that commit>
+GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
+```
+
+When it is fixed, `git checkout development` (or `main`) and pull again. If `git pull` complains about local changes, you edited a file on the Pi (it should only ever have `deploy/.env`, which git ignores): `git status` shows which, and `git restore <file>` discards the edit.
+
+**Which branch.** Check what the Pi follows with `git branch --show-current`. To move it to `main` once there is a release, run `git fetch && git checkout main && git pull`, then rebuild as above.
+
+**The Pi itself.** The operating system and Docker are separate from the game and updated separately, now and then:
+
+```sh
+sudo apt update && sudo apt full-upgrade -y
+sudo reboot
+```
+
+After the reboot, both containers start by themselves (`restart: unless-stopped`). Run the checks in step 3 above to be sure. Docker is updated by the same `apt` command, because it was installed from Docker's package repository. A Docker update restarts the containers once.
+
 ## Day to day
 
 Run these in `~/mayhem-online/deploy` on the Pi.
@@ -146,8 +193,8 @@ Run these in `~/mayhem-online/deploy` on the Pi.
 | Follow the game's log | `docker compose logs -f mayhem` |
 | Restart the game | `docker compose restart mayhem` |
 | Stop everything | `docker compose down` |
-| Update to the latest release | `git pull && docker compose up -d --build` |
-| Go back to an older release | `git checkout <older commit or tag> && docker compose up -d --build` |
+| Update to the latest release | see [Updating the game](#updating-the-game) |
+| Go back to an older release | see [Updating the game](#updating-the-game) |
 | Clear old images after updates | `docker image prune -f` |
 
 Both containers have `restart: unless-stopped`, and Docker starts on boot, so the game comes back by itself after a power cut. An update briefly ends any match in progress (the server keeps everything in memory). `docker compose up -d --build` replaces the game container but leaves the tunnel up.

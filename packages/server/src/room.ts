@@ -127,7 +127,7 @@ export class Room {
     this.seats[seat.slot] = null;
     if (!this.humansFilled) this.goNow = false;
     if (this.have === 0 && !this.opts.persistent) { this.world = null; this.opts.onEmpty?.(); return; }
-    if (this.world) { if (seat.active) this.bots[seat.slot] = this.newBot(); } // a bot takes the ship over
+    if (this.world) { if (seat.active) { this.bots[seat.slot] = this.newBot(); this.broadcastWho(); } } // a bot takes the ship over
     else this.broadcastWait();
   }
 
@@ -205,6 +205,11 @@ export class Room {
   }
 
   private botFlags(): boolean[] { return this.seats.map((s) => !s?.active); }
+  /** tell the people in the match who is a person now (someone joined or left mid-match) */
+  private broadcastWho(): void {
+    const m: ControlMessage = { type: "who", bots: this.botFlags() };
+    for (const s of this.seats) if (s?.active) this.send(s.conn, m);
+  }
 
   private startMatch(): void {
     const n = this.ships, g = this.settings;
@@ -233,6 +238,7 @@ export class Room {
     seat.active = true; seat.buffer.clear(); seat.latestTick = -1; seat.latestInput = 0;
     this.bots[seat.slot] = null;
     this.send(seat.conn, { type: "start", config: this.config, tick: this.world.tick, bots: this.botFlags() });
+    this.broadcastWho(); // the others see someone arrive (the newcomer gets this too, which changes nothing)
   }
 
   /** Advance by one tick (call at 40 Hz). */

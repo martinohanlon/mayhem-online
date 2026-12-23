@@ -8,7 +8,7 @@ import type { MatchConfig, SkillName } from "@mayhem/core";
 //   * snapshot frames: binary, server -> client, ~20 Hz (full world snapshot from @mayhem/core's encodeWorld)
 // All multi-byte numbers are little-endian.
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /**
  * Who may play a seat: `human` is reserved for a person (the game cannot start until one has taken it), `bot` is always a
@@ -80,6 +80,8 @@ export type ControlMessage =
    * over a bot's seat mid-match). `bots[i]` says whether ship i is a bot.
    */
   | { type: "start"; config: MatchConfig; tick: number; bots: boolean[] }
+  /** server -> client (in a running match): someone took a ship over from a bot, or left and a bot took it back; `bots` is the new list */
+  | { type: "who"; bots: boolean[] }
   /** clocks: the client sends t (its own ms), the server answers with the same t and its current tick */
   | { type: "ping"; t: number }
   | { type: "pong"; t: number; tick: number }
