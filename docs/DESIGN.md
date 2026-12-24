@@ -1,6 +1,6 @@
 # Mayhem Online — Initial Design Thoughts
 
-Status: **DRAFT v0.2 — for discussion.** Product decisions are recorded in §10; the stack and architecture are still recommendations, not commitments.
+Status: **design history and rationale, brought up to date 2026-12-24.** The stack and architecture are now decided (ADRs 0002 to 0017) and described as built in [ARCHITECTURE.md](ARCHITECTURE.md); the order of work is [BUILD_PLAN.md](BUILD_PLAN.md). Product decisions are in §10, menus and modes in §13, the phone layout in §14. Sections 1 to 9 are the original thinking, kept as written except for status notes marked *Update*.
 
 Source material: the existing C++/Allegro 5 code base at `../mayhem` (~5.5k lines, reviewed in full for the simulation parts; menus/intro/input mapping skimmed).
 
@@ -194,6 +194,8 @@ Reconnect/rejoin, spectators (snapshot stream is already the protocol), replays 
 
 ## 6. Proposed repo structure (indicative)
 
+*Update: built as `packages/core`, `shared`, `client`, `server` (pnpm workspace), with `tools/convert_assets.py` instead of an `assets-tool` package, converted assets in `packages/client/public/assets`, the original level bitmaps in `assets-src/`, and `deploy/` for hosting. See [ARCHITECTURE.md](ARCHITECTURE.md) §1.* The sketch below is the original proposal.
+
 ```
 mayhem-online/
   docs/DESIGN.md
@@ -211,6 +213,8 @@ Monorepo, TypeScript, simple tooling (pnpm + Vite + Vitest). Details to be agree
 
 ## 7. Fidelity & testing strategy
 
+*Update: step 2 (a headless build of the original and golden traces against it) was dropped: the game feels right and it was a large piece of work for little gain ([ADR 0009](adr/0009-no-original-comparison-harness.md)). Regression protection is the input-log replay with golden logs of our own sim ([ADR 0004](adr/0004-snapshot-and-replay-as-determinism-contract.md)); bug rulings are in [ADR 0008](adr/0008-original-bug-rulings.md). Martin's play-testing remains the judge of feel.*
+
 Preserving the feel is the risk. Proposed:
 1. Write the new sim from the C++ code, line-by-line first, **refactor only after parity**.
 2. Build a **headless reference build** of the original (strip Allegro rendering, keep physics/collision), or instrument the existing game, to dump per-tick traces (positions/velocities for scripted input sequences at a fixed 0.025 s step). Compare to the TS sim's traces ("golden tests"). Because the original is frame-rate dependent we pin the reference to a fixed dt.
@@ -220,6 +224,8 @@ Preserving the feel is the risk. Proposed:
 ---
 
 ## 8. Suggested phases
+
+*Update (2026-12-24): phases 0 to 3 are done and the game is hosted (milestones 1 to 3 in the build plan). Phase 4 (mobile) has the phone layout and touch controls built and play-tested; PWA, mobile audio and performance are open. Phase 5: the lobby, sound and menus are done; matchmaking, reconnect and store submission are not. Gamepad input, smart respawn and the rolling arena were added along the way. Status and numbering: [BUILD_PLAN.md](BUILD_PLAN.md).*
 
 0. **Decisions** (this doc): stack, scope, art/licence questions below.
 1. **Spike (days):** core sim for one ship + level 1 + a Canvas renderer in the browser; keyboard; prove physics parity and 40 Hz fixed step with interpolated rendering.
@@ -234,7 +240,7 @@ Preserving the feel is the risk. Proposed:
 
 | Risk | Mitigation |
 |---|---|
-| Feel drifts from the original | Golden traces + fixed step + Martin play-tests early (Phase 1) |
+| Feel drifts from the original | Fixed step, replay-locked golden logs of our own sim, and Martin play-tests early (original-trace comparison dropped, ADR 0009) |
 | Latency on mobile/TCP makes combat feel bad | Prediction; transport abstraction; early real-device network testing; consider WebRTC/WebTransport |
 | Cross-engine float differences cause desync | No trig in sim (tables), server authoritative, optionally move to fixed-point |
 | iOS Safari quirks (audio unlock, PWA limits, WebTransport support) | Capacitor wrapper; test on real devices early |
@@ -261,14 +267,14 @@ Preserving the feel is the risk. Proposed:
 | Bug triage | Rulings recorded in Appendix A (✅ Ruling). |
 | Working style | Martin **play-tests every iteration, particularly for feel.** Work in small, runnable increments with a playable build each time (see §12). |
 | Game modes | Same as original (last ship standing; wall-collision option; DCA deferred, see above). |
-| Hosting / budget | Resolve later; start with a **small local container**. |
+| Hosting / budget | Started with a small local container; **now a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel at mayhem-game.net** ([HOSTING.md](HOSTING.md)). |
 | Name | "Mayhem Online". |
 | Art | Visual refresh later; pixel-faithful for now. |
 
 ### Still open
 1. **Remaining Appendix A items without a ruling:** B11/B12 vanish with the rewrite; Q4–Q8 default to *keep* — flag if you disagree.
 2. **Viewport size** on portrait mobile — a tunable to find in dev.
-3. **Bot behaviour** — decide when built; first version is a simple scripted pilot (take off, stay airborne, aim and shoot, land to refuel).
+3. **Bot behaviour** — built (hunter and turret, three difficulties, human-input-rate rule: [ADR 0010](adr/0010-bots-obey-human-input-limits.md)); difficulty values stay open to tuning by feel.
 
 ---
 
@@ -454,6 +460,8 @@ Both thumbs work at once, so the input code needs per-finger tracking (pointer e
 5. Whether to show faint labels (L, R, F, T, S) on the controls or icons only.
 6. Haptic tick on press where the browser allows it.
 7. Landscape on a phone is out of scope for v1: the maps are portrait.
+
+**Settled by play-testing (2026-12-24):** absolute pad with a dead zone (good on a real phone); a short tap on the pad is one 8 degree step (`tapMs`, 50 ms), because a 2 to 4 tick tap turned too far to aim. Still open: 1, 3 to 6.
 
 ---
 

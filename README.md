@@ -106,10 +106,13 @@ packages/core     Pure, deterministic 40 Hz simulation (no DOM/clock/IO). Unit-t
 packages/client   Vite + Canvas2D renderer, input, tunables panel.
 packages/shared   Wire protocol, transport interface, client prediction and session logic.
 packages/server   Authoritative match server (Node, ws).
-tools/            convert_assets.py — legacy BMP -> PNG/bit-masks/JSON.
+tools/            convert_assets.py (legacy BMP -> PNG/bit-masks/JSON), bot-bases.ts (base balance measurement), e2e-menu.mjs and e2e-touch.mjs (headless browser checks).
+assets-src/       The original level collision and art bitmaps.
+deploy/           Docker compose for the Raspberry Pi (game + Cloudflare Tunnel).
+docs/             ARCHITECTURE, DESIGN, BUILD_PLAN, HOSTING and adr/ (decision records).
 ```
 
-Converted runtime assets are committed under `packages/client/public/assets`. To regenerate from the legacy repo (needs Python + Pillow): `pnpm convert-assets` (default legacy path `../mayhem`).
+Converted runtime assets are committed under `packages/client/public/assets`. The original level bitmaps are kept in `assets-src/` (see its README). To regenerate (needs Python + Pillow): `pnpm convert-assets`; the minimaps and sounds still come from the legacy repo (default path `../mayhem`).
 
 ## What's in so far
 
@@ -126,7 +129,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Better bots, mobile sound handling and install-to-home-screen, more than one public arena, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
+Better bots, mobile sound handling and install-to-home-screen, more than one public arena, kicking idle players, dropping the duplicate level 4, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
@@ -136,6 +139,7 @@ Better bots, mobile sound handling and install-to-home-screen, more than one pub
 
 ## Progress log
 
+- **Gamepad, smart respawn, tap-to-turn** — a standard (Xbox) pad plays and drives the menus (one pad per ship, or all pads for a lone human); a ship that respawns picks the base farthest by path from the enemies (first spawn unchanged; ADR 0017, protocol 8; `?smart=0` for the old rule), measured with bot-vs-bot matches (`tools/bot-bases.ts`); on a phone a short tap on the slide pad turns exactly one step (`?tap=`, default 50 ms); the desktop key banner is gone; Time (2 minutes) is the default game type; the level bitmaps are kept in `assets-src/`; `pnpm dev:all` starts client and server together.
 - **Hosted, and a round of play-test fixes** — the game runs on a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel ([docs/HOSTING.md](docs/HOSTING.md): install, updating the game and the Pi). A scoreboard head icon shows person or robot, and a banner says when someone joins or leaves a running match (protocol 7); menu info text is brighter; the main menu shows a build id (version, commit, date); arena bots are easy (`ARENA_SKILL`); fixed thrust doing nothing for a few seconds at the start of a new arena match (the client's clock was set after the level loaded). Work is on the `development` branch; `main` gets releases. CI runs on a push to `main`, on Linux and Windows.
 
 - **Mobile layout and touch controls** — on a phone (or `?touch` on a desktop) one portrait view with the controls under it: a slide pad for turning (with a dead zone), Fire, Thrust, Shield and a Fire + Thrust target, each lighting on its own; holding Fire auto-fires slower than tapping; the phone's Back button works as Esc; Leave game asks Yes or No first. Layout and reasoning: [docs/DESIGN.md](docs/DESIGN.md) section 14.

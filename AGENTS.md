@@ -17,13 +17,15 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 ```
 pnpm install
 pnpm dev            # Vite client at http://localhost:5173
+pnpm dev:all        # client and server together (one terminal)
 pnpm dev:server         # match server on ws://localhost:8787; then open /?online in two windows (&lag=100&loss=5 simulates a bad link)
 pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core, shared, server and client
 pnpm build
 node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server); tools/e2e-touch.mjs is the phone one (headers say how)
-pnpm convert-assets # regenerate packages/client/public/assets from ../mayhem (needs Python + Pillow)
+pnpm convert-assets # regenerate packages/client/public/assets (level bitmaps from assets-src/, the rest from ../mayhem; needs Python + Pillow)
+pnpm --filter @mayhem/server exec tsx ../../tools/bot-bases.ts   # bot-vs-bot win/death share per start base (measurement)
 ```
 
 Run test, typecheck and build before reporting a change as done. Stop only dev servers you started.
@@ -71,6 +73,6 @@ Bot rule (Martin): bots must only produce inputs a human could, e.g. no pressing
 
 Bot skills live in `SKILLS` in `bot.ts` (easy/normal/hard, tuned by feel in the dev panel); every skill must keep the human-rate rule.
 
-M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (runs on a push to `main`, Linux and Windows). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. M3 done pending the gate play-test: online play with rooms, the always-on arena, bot fill modes and a container image (ARCHITECTURE §7, ADRs 0011-0013). Touch controls and the phone layout are built (DESIGN §14), and the game is hosted (docs/HOSTING.md). Not yet: reconnect, mobile sound, the PWA wrapper; planned in the build plan: rotating start bases, a release cycle. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the order; Martin picks commit points.
+M2 done: snapshot/restore, replay, golden determinism logs (`/?selftest` in the browser), shared protocol package, CI workflow (runs on a push to `main`, Linux and Windows). Changing sim behaviour breaks the golden replays by design: regenerate them and say so. M3 done pending the gate play-test: online play with rooms, the always-on arena, bot fill modes and a container image (ARCHITECTURE §7, ADRs 0011-0013). Touch controls and the phone layout are built (DESIGN §14), and the game is hosted (docs/HOSTING.md). Also built: gamepad input, tap-to-turn on the phone slide pad (`tapMs`), smart respawn (ADR 0017, protocol 8: a ship respawns on the base farthest by path from the enemies; the first spawn is fixed), Time as the default game type. Not yet: reconnect, mobile sound, the PWA wrapper, kicking idle players (3.17), dropping level 4 (3.18). The first release (development into `main`, v0.1.0) is Martin's to do. **Start a new session at the "Where we are" and "Open items" parts of [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)**; Martin picks commit points.
 
 Prefer small, reviewable changes. If you hit a decision that is Martin's to make (feel, scope, licensing), ask rather than guess. Record hard-to-reverse decisions as a new ADR in docs/adr (see docs/adr/README.md); ADRs are immutable, supersede instead of editing.

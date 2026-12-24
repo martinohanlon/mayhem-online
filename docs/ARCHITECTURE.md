@@ -2,7 +2,7 @@
 
 How the system works **now**. Rationale and history are in [DESIGN.md](DESIGN.md); the order of work is in [BUILD_PLAN.md](BUILD_PLAN.md). Where a section describes something not built yet it says **Planned**. Keep this file current: update the relevant section in the same change that alters the structure (see "Keeping this current").
 
-Last verified against the code: M3 first cut (two clients over a network).
+Last verified against the code: 2026-12-24, at the first release (protocol 8: online play, touch, gamepad, smart respawn).
 
 ## 1. Overview
 
@@ -28,7 +28,7 @@ flowchart LR
 | `packages/shared` (`@mayhem/shared`) | Wire protocol, transport interface, client prediction and session logic. No sockets, DOM or real clock. | core |
 | `packages/client` (`@mayhem/client`) | Vite + Canvas2D shell: input, rendering, audio, menu, dev panel. Holds the converted assets. | core, shared |
 | `packages/server` | Authoritative room server (`ws`, Node). | core, shared |
-| `tools/convert_assets.py` | One-off converter from the legacy repo into `packages/client/public/assets` (committed). | — |
+| `tools/convert_assets.py` | Converter into `packages/client/public/assets` (committed). Reads the level bitmaps from `assets-src/` first, the rest from the legacy repo. | — |
 
 Rule: dependencies only point down this table. Core must stay compilable with no DOM lib (its tsconfig enforces this).
 
@@ -100,7 +100,7 @@ Bots produce the same one-byte input a human does, one tick at a time, from worl
 - Restoring over any world (even a dirty one) yields exactly the snapshot state; continuing from it matches a run that never stopped.
 - Size: about 1–2 KB for a busy 4-ship match.
 - **Rule:** a new field on `Ship`, bullets, debris or `World` must be added to the encoder (`SHIP_NUMBERS`, `SHIP_FLAGS`, etc.). A guard test fails if `Ship` gains an unlisted key. Add the same care for non-`Ship` state.
-- This is the basis for prediction and rollback (Planned, M3): re-simulate from the last authoritative snapshot plus known inputs.
+- This is the basis for prediction and rollback (built, §7): the client restores the last authoritative snapshot and re-simulates the ticks since with its known inputs.
 
 ### 4.2 Input log and replay (`replay.ts`)
 
@@ -108,7 +108,7 @@ A match is a pure function of its `MatchConfig` (level, ships, spawns, seed, tun
 
 ## 5. Determinism checking and CI
 
-- Three golden logs live in `packages/client/public/golden/` (duel, four-player, wrap level) with an `index.json`.
+- Four golden logs live in `packages/client/public/golden/` (duel, four-player, wrap level, and `smart-four-level6`, which exercises smart respawn) with an `index.json`. A scenario in `replay.test.ts` sets `smart` to turn smart respawn on; the older three run with it off.
 - Vitest replays them (`packages/core/test/replay.test.ts`). The client replays them in the browser at `/?selftest` (`selftest.ts`), which prints PASS/FAIL and sets the page title.
 - Intentionally changing sim behaviour makes the golden replays fail. Regenerate with `GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay`, and say so in the change.
 - `.github/workflows/ci.yml` runs typecheck, tests and build on Linux and Windows with Node 20 and 22 (macOS was dropped: its runners queue for 15 minutes and fail the run). It runs only on a push to `main` (a release), plus a `docker build`, so run `pnpm typecheck`, `pnpm test` and `pnpm build` before merging. Verified so far: Node on Windows and headless Edge (V8). Firefox and Safari are not covered.
@@ -116,7 +116,7 @@ A match is a pure function of its `MatchConfig` (level, ships, spawns, seed, tun
 ## 6. Client (`packages/client`)
 
 - **Loop:** a fixed 40 Hz accumulator calls `step(world, sampleInputs())`; rendering runs per animation frame and interpolates between the last two ticks.
-- **Setup and flow (`main.ts`):** a `Setup` object (players, per-player controller human/hunter/turret, bot difficulty, level, lives, wall collision) is edited through the menu, then `restart()` builds a world with `createWorld` and creates bots. Query params (`?level`, `?players`, `?bots`, `?spawns`, `?selftest`) override defaults.
+- **Setup and flow (`main.ts`):** a `Setup` object (players, per-player controller human/hunter/turret, bot difficulty, level, lives, wall collision) is edited through the menu, then `restart()` builds a world with `createWorld` and creates bots. Query params (`?level`, `?players`, `?bots`, `?spawns`, `?smart=0`, `?selftest`, and for touch `?touch`, `?dead=`, `?autofire=`, `?tap=`) override defaults.
 - **Menu (`menu.ts`):** data-driven; screens of entries, extended with `addScreen` / `addEntry`. Esc opens it in a match; its Leave game opens a Yes/No confirmation (`confirmleave`).
 - **Rendering:** Canvas2D split-screen, one view per ship, shared minimap in the centre column, wrapped drawing for `wrapx` levels. Levels load on demand and are cached.
 - **Audio (`audio.ts`):** Web Audio effects derived from ship state each tick; loops ride through gaps shorter than `sound.loopHoldTicks` so flickering thrust does not stutter. Online, `Sfx.listener` is your ship: every other ship has its own gain and pan (`proximity()` in `shared`), quieter with distance and silent beyond `HEAR_DISTANCE` (500 px), except shots, which carry to `SHOT_HEAR_DISTANCE` (800 px) because gunfire is the danger; local play has no listener and plays everything at full volume. Online, other ships are predicted from their last input, so their "fire pressed" edge and first explosion tick can be skipped by a snapshot; the audio instead spots a new bullet near a ship (`firedThisTick`, with a 4-tick gap per ship) and a ship that newly exploded.
@@ -133,7 +133,7 @@ Decision records: [0011](adr/0011-server-authoritative-netcode.md) (netcode), [0
 **Server (`packages/server`)**
 - `Lobby` (`lobby.ts`) routes a new connection by its `hello` (arena, create a hosted game with its settings, join by code; there is no quick-match), makes and deletes rooms, owns the always-on arena room, and ticks them all.
 - `Room` (`room.ts`) is one match: seats, readiness, the world, and `tick()`. It has no timers or sockets. Per tick it takes each human's input for that tick (repeating the last known one if it is missing) or a bot's, steps, and every 2nd tick sends a snapshot to the humans playing. Each seat has a type ([ADR 0015](adr/0015-lobby-host-start-and-seat-types.md)): `human` (a person must take it), `bot`, or `any` (a person, else a bot). Nothing starts by itself: the host (the lowest seated slot) sends `go`, which is accepted once every human seat is filled and everyone present is ready; seats nobody holds get bots. People fill human seats first, then any seats. After the start only an `any` seat can be taken, over from its bot (the living one with most lives); a leaver is replaced by a bot; a finished match restarts after 5 s on the next level (fixed games keep their level, random games pick another, the arena goes 1, 2, 3 ... and round again). The room builds the match tunables from its settings (lives, wall collision, time limit). A `persistent` room (the arena: all seats `any`, a 5 minute timed game) starts at once with bots, never closes, and does not tick while no human is in it.
-- `main.ts` is the host: one http server that serves the built client (`STATIC`) and `/health`, plus the `ws` server on the same port, a drift-correcting 40 Hz timer, and a ping/pong keepalive. `assets.ts` builds worlds from the converted assets. Run with `pnpm dev:server` (env `PORT`, `MAX_ROOMS`, `ASSETS`, `STATIC`, `ARENA_LEVEL`, `ARENA_SKILL`, default easy).
+- `main.ts` is the host: one http server that serves the built client (`STATIC`) and `/health`, plus the `ws` server on the same port, a drift-correcting 40 Hz timer, and a ping/pong keepalive. `assets.ts` builds worlds from the converted assets. Run with `pnpm dev:server` (or `pnpm dev:all` for the Vite client and the server together; env `PORT`, `MAX_ROOMS`, `ASSETS`, `STATIC`, `ARENA_LEVEL`, `ARENA_SKILL`, default easy).
 - `Dockerfile`: one image with the built client and the server; `docker run -p 8787:8787 mayhem-online`, then open `/?online`. The build id on the main menu (`version 0.0.1 (commit, date)`) is made by `packages/client/vite.config.ts` from the root `package.json` version, `git rev-parse` and the date; the image has no `.git`, so pass the commit as the `GIT_SHA` build argument (`deploy/docker-compose.yml` does, from the environment). `deploy/` holds the compose file for the Raspberry Pi (game plus Cloudflare Tunnel, [HOSTING.md](HOSTING.md)).
 
 **Shared (`packages/shared`)**
@@ -148,7 +148,7 @@ Decision records: [0011](adr/0011-server-authoritative-netcode.md) (netcode), [0
 
 **Client menus** ([DESIGN §13.2](DESIGN.md) is the source of truth; `menu.ts` is the data-driven menu, `main.ts` registers the screens): Main (Quick play joins the arena; "Local play - split screen"; Online play; Settings with Controls and sound; Credits; the version line as small print underneath, `MenuScreen.footer`), Online play (Host a game, Join a game), the Start game menu shared by Local play and hosting (players, a type per player, bot difficulty, level or random, Lives or Time, lives, wall collision; local offers human and bot, hosting offers any, human and bot), Join (a real text input, letters only, so a phone shows its keyboard), the Lobby (code, invite link with a copy button, "Waiting for players have/need", each seat, host-only Start; Esc leaves) and the game menu on Esc (Resume, Leave game, Settings; it pauses a local game). Local play is hidden on touch devices. After a failed join or a lost connection Esc returns to the main menu. URLs also work: `?online&arena`; `&room=CODE` joins one; `&create` hosts (`&ships=2..4 &seats=any,bot,human &level= &skill=easy|normal|hard &minutes=2|5|10 &lives= &wall=0|1`); plain `?online` joins the arena; `?server=host:port` points the menu flow at another game server (the test uses it). `?online=host:port` names a server (default: the page's host, or port 8787 under Vite). The lobby screen shows the code, "Waiting for players have/need", each seat, and an invite link; Enter starts the game (host, once every human seat is filled). In play the bottom line shows ping, jitter, ticks ahead of the last snapshot, the last correction in px and ticks replayed, and the snapshot count. `?lag=<ms round trip>&jitter=<ms>&loss=<percent>` adds a simulated bad link on this client. `window.__session` exposes the session for tests.
 
-**Known limits:** remote ships are predicted, not interpolated (judged fine in play-testing, ADR 0011); loss simulation drops binary messages while real WebSocket stalls instead; no reconnect; rooms live in one process's memory; bot difficulty is fixed at normal.
+**Known limits:** remote ships are predicted, not interpolated (judged fine in play-testing, ADR 0011); loss simulation drops binary messages while real WebSocket stalls instead; no reconnect; rooms live in one process's memory; no idle kick yet (BUILD_PLAN 3.17); bots in a hosted game use the difficulty the host chose, and the arena's are easy (`ARENA_SKILL`).
 
 ## 8. Testing
 
@@ -160,17 +160,20 @@ Decision records: [0011](adr/0011-server-authoritative-netcode.md) (netcode), [0
 | Replay and golden tests | `core/test/replay` + `client/public/golden` | behaviour lock, cross-machine determinism |
 | Protocol and transport tests | `shared/test` | packet round trips, link simulator |
 | Netcode tests | `server/test` | room rules, lobby routing, bot fill and takeover, clock lead, prediction accuracy over a virtual lossy link |
-| Touch maths | `shared/test/touch` | dead zone and slide, cluster targets, auto-fire timing, two thumbs, short taps |
+| Touch maths | `shared/test/touch` | dead zone and slide, cluster targets, auto-fire timing, two thumbs, short taps (tap-to-turn) |
+| Gamepad maths | `shared/test/gamepad` | button and stick mapping, dead zone, menu keys and repeat |
+| Smart respawn | `core/test/spawn` | farthest base by an independent BFS, never an occupied base, fallbacks, determinism, tunable off |
+| Bot base balance (a measurement, not a test) | `tools/bot-bases.ts`: `pnpm --filter @mayhem/server exec tsx ../../tools/bot-bases.ts [games] [skill] [minutes] [levels]` | per-base wins, kills and deaths with four hunter bots; how smart respawn was judged |
 | Phone layout and controls | `tools/e2e-touch.mjs` (run by hand: needs the client on port 5199, headless Edge as a 390x844 touch phone) | layout, slide pad, cluster targets, auto-fire against tapping, two thumbs, menu button, menu Back row, the phone's Back button |
 | Menu and lobby UI | `tools/e2e-menu.mjs` (run by hand: needs the client and a server on port 8799, headless Edge, muted) | every menu screen and path, code entry, lobby host start, game menu, failed join, Quick play, local play |
 
-`pnpm typecheck`, `pnpm test` (core + shared) and `pnpm build` must pass. The suite takes about a minute. Feel is judged by play-testing, not tests.
+`pnpm typecheck`, `pnpm test` (core, shared and server) and `pnpm build` must pass. The suite takes two minutes or more. Run the two e2e scripts too when menus, touch or the pad change. Feel is judged by play-testing, not tests.
 
 ## 9. Extension checklists
 
 - **New tunable:** add to `Tunables` and `ORIGINAL_TUNABLES`; add a panel row if it should be live-editable. Tunable values are part of `MatchConfig`, so replays carry them.
 - **New sim state (a field on Ship/World):** add to the snapshot encoder; if behaviour changes, regenerate golden logs.
-- **New level:** convert assets; add the level to `levels.json`; the level test will check its spawns.
+- **New level:** put its collision and art bitmaps in `assets-src/` (see its README), convert assets; add the level to `levels.json`; the level test will check its spawns. Smart respawn uses only the first four platforms, so put the start bases first. To remove a level see BUILD_PLAN 3.18.
 - **New powerup:** extend the type list, effect application and tunables; add a test in `powerup.test.ts`; check the snapshot covers any new state.
 - **New bot skill/behaviour:** keep the human-input-rate rule; add a test in `difficulty.test.ts`.
 - **New protocol message:** define it in `shared`, add a round-trip test, bump `PROTOCOL_VERSION` if the layout changes.
