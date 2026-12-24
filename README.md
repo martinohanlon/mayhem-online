@@ -123,7 +123,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena, an arena that grows with the number of people, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
+Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 
