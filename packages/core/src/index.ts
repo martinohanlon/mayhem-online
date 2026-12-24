@@ -6,5 +6,6 @@ export * from "./powerup";
 export * from "./replay";
 export * from "./sim";
 export * from "./snapshot";
+export * from "./spawn";
 export * from "./tables";
 export * from "./tunables";

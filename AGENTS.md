@@ -32,7 +32,7 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
 
 - `packages/core` (`@mayhem/core`) — the pure simulation. **No DOM, clock, IO or `Math.random`.**
   - `sim.ts` — `createWorld`, `step(world, inputs)`; the world is plain data.
-  - `bot.ts` — deterministic bots (`hunter` with BFS pathfinding, `turret`).
+  - `bot.ts` — deterministic bots (`hunter` with BFS pathfinding, `turret`). `nav.ts` — the flyable-cell grid and path distance they share with `spawn.ts`, which picks the base a ship respawns on (ADR 0017).
   - `level.ts`, `mask.ts`, `tables.ts`, `input.ts`, `tunables.ts`.
   - `snapshot.ts` — `encodeWorld` / `decodeWorld` / `hashWorld`. **Any new `Ship` or `World` state field must be added to `SHIP_NUMBERS` / `SHIP_FLAGS` / the encoder** (a guard test fails otherwise).
   - `replay.ts` — `Recorder` and `replayLog` (input log + checkpoint hashes).

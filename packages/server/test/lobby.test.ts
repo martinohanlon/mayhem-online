@@ -106,6 +106,7 @@ describe("lobby", () => {
     const room = t.lobby.rooms.get("AAAA")!;
     const tun = room.config!.tunables;
     expect([tun.startLives, tun.wallCollision, tun.timeLimitTicks]).toEqual([3, false, 5 * 60 * 40]);
+    expect(tun.smartRespawn).toBe(true); // matches use the respawn rule of ADR 0017
     expect(room.settings.skill).toBe("hard");
     expect(a.level).toBe(4);
   });
@@ -211,6 +212,7 @@ describe("lobby", () => {
     t.run(2500);
     expect(a.level).toBe(5);
     expect(arena.config!.tunables.timeLimitTicks).toBe(5 * 60 * 40);
+    expect(arena.config!.tunables.smartRespawn).toBe(true);
     const levels = [a.level];
     for (let i = 0; i < 2; i++) {
       arena.world!.over = true; arena.world!.winner = 0; arena.world!.overTick = 0;

@@ -24,3 +24,4 @@ Not every choice needs an ADR: feel and tuning live in tunables and play-testing
 | [0014](0014-game-modes-and-scoring.md) | Game modes (Lives, Time) and per-ship kills and deaths | Accepted |
 | [0015](0015-lobby-host-start-and-seat-types.md) | Lobby with host start and seat types (human, bot, any) | Accepted |
 | [0016](0016-rolling-timed-arena-and-per-match-level.md) | Rolling 5 minute timed arena and the level chosen per match | Accepted |
+| [0017](0017-smart-respawn.md) | Smart respawn: come back on the base farthest from the enemy | Accepted |

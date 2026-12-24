@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botInput, createBot, Input, isSolid, SKILLS, SKILL_NAMES, SkillName, step } from "../src";
+import { botInput, createBot, createTunables, Input, isSolid, SKILLS, SKILL_NAMES, SkillName, step } from "../src";
 import { loadWorld } from "./helpers";
 
 const SCEN: Array<[number, number[]]> = [];
@@ -27,7 +27,8 @@ describe("bot difficulty", () => {
     const crashRate = (skill: SkillName) => {
       let crashes = 0, ticks = 0;
       for (const [lvl, sp] of SCEN.filter((_, i) => i % 3 !== 2)) {
-        const w = loadWorld(2, sp, lvl); const bots = [createBot("hunter", skill), createBot("hunter", skill)];
+        const w = loadWorld(2, sp, lvl, 1, { ...createTunables(), smartRespawn: false }); // the original respawn rule: this measures bot skill, and a changed rule only reshuffles the same chaotic fights
+         const bots = [createBot("hunter", skill), createBot("hunter", skill)];
         w.ships.forEach((s) => (s.lives = 1000));
         const was = [false, false];
         for (let i = 0; i < 3500; i++) {

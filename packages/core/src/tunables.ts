@@ -57,6 +57,8 @@ export interface Tunables {
   // rules
   startLives: number;
   wallCollision: boolean; // false = bounce off walls instead of dying
+  /** true = a ship respawns on the base farthest from the enemy (ADR 0017); false = always on its own base, as the original */
+  smartRespawn: boolean;
   /** 0 = a lives game (last ship standing). > 0 = a timed game: ships respawn without limit and the match ends after this many ticks. */
   timeLimitTicks: number;
 }
@@ -108,7 +110,8 @@ export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
   botHoldTicks: 3, // 75 ms: press, release, press takes a human about 150-200 ms
   startLives: 10,
   wallCollision: true,
+  smartRespawn: false, // the original; matches switch it on (createTunables)
   timeLimitTicks: 0,
 });
 
-export const createTunables = (): Tunables => ({ ...ORIGINAL_TUNABLES });
+export const createTunables = (): Tunables => ({ ...ORIGINAL_TUNABLES, smartRespawn: true });

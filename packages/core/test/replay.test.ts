@@ -7,11 +7,12 @@ import { loadWorld, worldFromConfig } from "./helpers";
 
 const GOLDEN_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../client/public/golden");
 
-interface Scenario { name: string; level: number; ships: number; seed: number; skill: SkillName; ticks: number; tweakAt?: number }
+interface Scenario { name: string; level: number; ships: number; seed: number; skill: SkillName; ticks: number; tweakAt?: number; smart?: boolean }
 
 /** Play a bot match through the Recorder. `tweakAt` changes a tunable mid-match, as the dev panel can. */
 function record(sc: Scenario): { log: InputLog; stats: { shots: number; deaths: number; pickups: number } } {
   const tunables = createTunables();
+  tunables.smartRespawn = !!sc.smart; // the first three golden logs keep the original respawn rule; `smart` ones use ADR 0017
   const config: MatchConfig = { level: sc.level, ships: sc.ships, spawns: [], seed: sc.seed, tunables };
   const w = worldFromConfig(config);
   const bots = w.ships.map((_, i) => createBot(i % 2 ? "turret" : "hunter", sc.skill));
@@ -33,6 +34,7 @@ const SCENARIOS: Scenario[] = [
   { name: "duel-level1", level: 1, ships: 2, seed: 11, skill: "easy", ticks: 4000 },
   { name: "four-level2", level: 2, ships: 4, seed: 22, skill: "normal", ticks: 4000, tweakAt: 1500 },
   { name: "wrap-level6", level: 6, ships: 3, seed: 33, skill: "easy", ticks: 4000 },
+  { name: "smart-four-level6", level: 6, ships: 4, seed: 47, skill: "normal", ticks: 4000, smart: true },
 ];
 
 describe("input log + replay (2.2)", () => {

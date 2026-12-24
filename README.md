@@ -115,7 +115,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 - Fixed 40 Hz step (the original's 0.025 s time base) with interpolated rendering — frame-rate coupling removed.
 - Ship: rotate, thrust, shield, fuel, landing/bounce, refuel, pixel-perfect terrain collision (per-rotation masks), firing.
-- **Combat:** bullets and debris hit ships (shield blocks and knocks you back), ship↔ship collision kills both, explosions throw 8 pieces of debris, respawn, lives, last ship standing, **draw** if both die together (B3).
+- **Combat:** bullets and debris hit ships (shield blocks and knocks you back), ship↔ship collision kills both, explosions throw 8 pieces of debris, respawn (on the base farthest from the enemy, by path; the first spawn is fixed), lives, last ship standing, **draw** if both die together (B3).
 - Level 1 collision map and platforms; trig from lookup tables (no `Math.sin` at step time).
 - Wrapping rule implemented once for ships/bullets/debris, active only on maps flagged `wrapx` (B4/B5; level 1 doesn't wrap).
 - **Powerups** (5 types: max fuel, slow shield, back shot, triple shot, thrust): a dying ship may drop one after 49 ticks; it stays 150 ticks; whoever touches it holds it for 1500 ticks. Configurable in the panel (all on/off, each type, timings). Type is chosen by a seeded PRNG kept in the world.

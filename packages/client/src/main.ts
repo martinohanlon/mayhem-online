@@ -76,6 +76,7 @@ async function main() {
   const sfx = new Sfx(A + "sfx/");
   const tunables: Tunables = createTunables();
   const q = new URLSearchParams(location.search);
+  if (q.get("smart") === "0") tunables.smartRespawn = false; // ?smart=0: the original respawn rule (a ship always returns to its own base) in local play
   let levelIdx = Math.min(levelNames.length, Math.max(1, Number(q.get("level")) || 1)) - 1;
   let lv = await loadLevel(levelIdx);
   const setup: Setup = {
@@ -244,7 +245,6 @@ async function main() {
   if (touchMode) {
     touchUi = createTouchControls(document.getElementById("touch")!, openMenu);
     touchUi.show(true);
-    document.getElementById("help")!.classList.add("hidden");
     const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
     if (q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
     if (q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)

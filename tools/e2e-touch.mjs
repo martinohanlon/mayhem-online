@@ -51,7 +51,7 @@ const shot = async (name) => { if (!process.env.SHOTS) return; const r = await s
 try {
   // --- layout ---
   const canvas = await rect("#game"), pad = await rect("#touch-pad"), cluster = await rect("#touch-cluster"), band = await rect("#touch-band"), pause = await rect("#touch-pause");
-  check("the controls show and the key hint is hidden", (await ev(`!document.getElementById("touch").classList.contains("hidden") && document.getElementById("help").classList.contains("hidden")`)) === true);
+  check("the controls show", (await ev(`!document.getElementById("touch").classList.contains("hidden")`)) === true);
   check("the view is as wide as the phone", Math.abs(canvas.w - W) <= 1, JSON.stringify(canvas));
   check("the game view sits above the control band without overlap", canvas.y + canvas.h <= band.y + 1, JSON.stringify({ canvas, band }));
   check("the band is about a quarter of the screen", band.h >= 150 && band.h <= 260, String(band.h));

@@ -2,6 +2,7 @@ import { Input } from "./input";
 import { PU, Powerup, applyOptionEffects, createPowerup, powerupStep } from "./powerup";
 import { LevelData, Platform, isSolid } from "./level";
 import { SHIP_SIZE, ShipMasks } from "./mask";
+import { bestBase } from "./spawn";
 import { cosDeg, sinDeg } from "./tables";
 import { Tunables } from "./tunables";
 
@@ -417,7 +418,7 @@ function explosionStep(s: Ship, w: World): void {
     if (s.lives < 0) { s.out = true; return; }
   }
   const { lives, bullets, debris } = s;
-  spawnShip(s, w.level.platforms[w.spawns[idx]], t);
+  spawnShip(s, w.level.platforms[t.smartRespawn ? bestBase(w, idx) : w.spawns[idx]], t);
   s.lives = lives; s.bullets = bullets; s.debris = debris;
 }
 
