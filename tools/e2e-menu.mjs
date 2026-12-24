@@ -87,16 +87,19 @@ try {
   await h.key("Enter"); // Host a game
   m = await h.menu();
   check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Wall collision"].every((x) => m.includes(x)), m);
-  check("Lives row visible for a lives game, no Time row", m.includes("Lives") && !/\nTime\s/.test(m));
+  check("game type is Time by default: Time row (2 minutes), no Lives row", /Game type\s+.*Time/.test(m) && /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
   // Players=2 default. Player 2 is the 3rd selectable row (after Open the lobby, Players): set it to Human
   await h.key("ArrowDown"); await h.key("ArrowDown"); await h.key("ArrowRight");
   m = await h.menu();
   check("player 2 can be set to Human", /Player 2\s+.*Human/.test(m), m);
   // Game type: Time 2 minutes
   for (let i = 0; i < 3; i++) await h.key("ArrowDown"); // Bot difficulty, Level, Game type
-  await h.key("ArrowRight");
+  await h.key("ArrowLeft");
   m = await h.menu();
-  check("game type Time swaps the Lives row for a Time row, 2 minutes by default", /Game type\s+.*Time/.test(m) && /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
+  check("game type Lives swaps the Time row for a Lives row", /Game type\s+.*Lives/.test(m) && /\nLives\s/.test(m) && !/\nTime\s/.test(m), m);
+  await h.key("ArrowRight"); // back to Time
+  m = await h.menu();
+  check("and back to Time, 2 minutes", /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
   for (let i = 0; i < 5; i++) await h.key("ArrowUp");
   await h.key("Enter"); // Open the lobby
   await wait(1800);
@@ -179,6 +182,30 @@ try {
   check("in the arena you hear yourself at full volume and the others by distance",
     mix.mix.length === 4 && mix.mix[mix.slot] === 1 && mix.mix.every((v, i) => i === mix.slot || (v >= 0 && v < 1)), JSON.stringify(mix));
   await h.close(); await g.close();
+
+  // --- an Xbox pad (faked: headless Edge has none): menus, then flying ---
+  const x = await tab(BASE);
+  await x.ev(`window.__pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [{ connected: true, mapping: "standard", axes: window.__pad.axes, buttons: window.__pad.buttons }]; true`);
+  const press = async (i, ms = 150) => { await x.ev(`window.__pad.buttons[${i}].pressed = true`); await wait(ms); await x.ev(`window.__pad.buttons[${i}].pressed = false`); await wait(150); };
+  const D_DOWN = 13, BTN_A = 0, BTN_B = 1, START = 9;
+  await press(D_DOWN); await press(BTN_A); // Local play
+  check("pad: D-pad down and A open Local play", (await x.menu()).includes("LOCAL PLAY"), await x.menu());
+  await press(BTN_B);
+  check("pad: B goes back to the main menu", (await x.menu()).includes("MAYHEM ONLINE"), await x.menu());
+  await press(D_DOWN); await press(BTN_A); await press(BTN_A); // Local play > Start game
+  await wait(1200);
+  check("pad: A on Start game begins the game", (await x.menu()) === "(hidden)", await x.menu());
+  const py = async () => JSON.parse(await x.ev(`JSON.stringify(window.__game.world().ships[0].py)`));
+  const y0 = await py();
+  await x.ev(`window.__pad.buttons[0].pressed = true`); await wait(1500); await x.ev(`window.__pad.buttons[0].pressed = false`);
+  const y1 = await py();
+  check("pad: holding A thrusts ship 1 off its base", Math.abs(y1 - y0) > 10, JSON.stringify([y0, y1]));
+  await press(START);
+  check("pad: Start opens the game menu", (await x.menu()).includes("GAME MENU"), await x.menu());
+  await press(START);
+  check("pad: Start again closes it", (await x.menu()) === "(hidden)", await x.menu());
+  await x.close();
 
   // --- local play ---
   const l = await tab(BASE);

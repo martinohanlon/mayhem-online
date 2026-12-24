@@ -21,6 +21,7 @@ pnpm install
 ```sh
 pnpm dev                  # the game, at http://localhost:5173  (local play, split-screen, against bots)
 pnpm dev:server           # also start the game server, on port 8787, for online play
+pnpm dev:all              # or start both together (one terminal; Ctrl+C stops both)
 ```
 
 Open `http://localhost:5173`. **Local play** needs only `pnpm dev`. **Quick play - online arena**, **Host a game** and **Join a game** need the game server too: the dev client looks for it on the same computer at port 8787.
@@ -88,6 +89,8 @@ CI (GitHub Actions) runs these on Linux and Windows, but only when something is 
 
 If there is only one human, they can use any of the key sets (so arrows + Space work for P1).
 
+**Xbox (or any standard) controller**, plugged in or paired: press any button once so the browser sees it. Left stick or D-pad turns, **A** or the left trigger thrusts, **X** or the right trigger fires, **B** or the left bumper is the shield, **Start** opens and closes the game menu. In the menus the stick or D-pad moves, **A** chooses and **B** goes back. With several humans, the first pad you connected is for ship 1, the second for ship 2, and so on, alongside the key sets; a lone human can use any pad. Menu sound needs one click or key press first, because browsers do not count a pad button as a tap.
+
 On a phone the on-screen controls replace the keys (see **Play on a phone** above).
 
 Other keys: **1–4** cycle that ship between *human → turret bot → hunter bot*; **+ / −** change the number of ships (2–4); **R** restart (also after game over); **P** pause; **`\`** single-step; **T** slow-mo; **Tab** show/hide the panel. Default: P1 human, the rest hunter bots. URL options: `?players=3`, `?spawns=0,2,4` (spawn platform per ship).
@@ -123,7 +126,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. To
 
 ## Not yet done
 
-Gamepad input, better bots, mobile sound handling and install-to-home-screen, more than one public arena, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
+Better bots, mobile sound handling and install-to-home-screen, more than one public arena, rotating start bases, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
 
 ## Known uncertainties to check by play-testing
 

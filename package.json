@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @mayhem/client dev",
     "dev:server": "pnpm --filter @mayhem/server start",
+    "dev:all": "pnpm --parallel --filter @mayhem/client --filter @mayhem/server dev",
     "build": "pnpm --filter @mayhem/client build",
     "test": "pnpm --filter @mayhem/core --filter @mayhem/shared --filter @mayhem/server test",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/shared --noEmit && tsc -p packages/server --noEmit && tsc -p packages/client --noEmit",

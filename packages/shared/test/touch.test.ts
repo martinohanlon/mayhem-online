@@ -83,6 +83,59 @@ describe("touch state", () => {
     expect(s.bits(20)).toBe(Input.RIGHT);
   });
 
+  it("a quick tap on the pad turns the ship exactly one step, however long the finger stayed", () => {
+    for (const heldFor of [0, 10, 60, 110]) { // (the finger is already up when the sim samples)
+      const s = new TouchState();
+      s.down(1, "pad", 0.05, 1000);
+      s.up(1); // the tap is over before the sim has sampled
+      const bits = sample(s, 1000 + heldFor, 1000 + heldFor + 25 * 10);
+      expect(bits.filter((b) => b & Input.LEFT).length).toBe(1); // one sample sees it, once
+    }
+    // a finger that is still down but gone again before the tap time is still one step
+    const s = new TouchState();
+    s.down(1, "pad", 0.95, 0);
+    expect(sample(s, 0, 25).filter((b) => b & Input.RIGHT).length).toBe(1); // samples at 0 and 25 ms
+    s.up(1);
+    expect(sample(s, 50, 150).filter((b) => b & Input.RIGHT).length).toBe(0);
+  });
+
+  it("a finger held past the tap time turns continuously", () => {
+    const s = new TouchState();
+    s.down(1, "pad", 0.05, 0);
+    const bits = sample(s, 0, 600);
+    expect(bits[0]).toBe(Input.LEFT); // the first step, at once
+    expect(bits[1]).toBe(0); // 25 ms: still within a tap
+    expect(bits.slice(2).every((b) => b === Input.LEFT)).toBe(true); // 50 ms on (DEFAULT_TOUCH.tapMs): turning
+  });
+
+  it("two quick taps are two steps, and a tap each way is one step each way", () => {
+    const s = new TouchState();
+    s.down(1, "pad", 0.05, 0); s.up(1);
+    expect(s.bits(0)).toBe(Input.LEFT);
+    s.down(1, "pad", 0.05, 200); s.up(1);
+    expect(s.bits(200)).toBe(Input.LEFT);
+    s.down(1, "pad", 0.95, 400); s.up(1);
+    expect(s.bits(400)).toBe(Input.RIGHT);
+    expect(s.bits(425)).toBe(0);
+  });
+
+  it("tapMs 0 turns the old way: for as long as the finger is down, and nothing for a tap that is gone before the sample", () => {
+    const s = new TouchState({ ...DEFAULT_TOUCH, tapMs: 0 });
+    s.down(1, "pad", 0.05, 0);
+    expect(sample(s, 0, 100).every((b) => b === Input.LEFT)).toBe(true);
+    s.up(1);
+    expect(s.bits(125)).toBe(0);
+  });
+
+  it("sliding from one side to the other starts a new tap in the new direction", () => {
+    const s = new TouchState();
+    s.down(1, "pad", 0.05, 0);
+    expect(s.bits(0)).toBe(Input.LEFT);
+    s.move(1, 0.95, 40);
+    expect(s.bits(50)).toBe(Input.RIGHT);
+    expect(s.bits(75)).toBe(0);
+  });
+
   it("holding Fire shoots at once and then in pulses; thrust + fire does both", () => {
     const s = new TouchState();
     s.down(1, "cluster", 0.1, 1000);

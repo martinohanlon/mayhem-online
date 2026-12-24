@@ -9,8 +9,14 @@ export interface TouchTuning {
   autoFireTicks: number;
   /** how long each automatic shot holds the fire bit; the sim fires on the press edge, so this is the pulse width */
   pulseTicks: number;
+  /**
+   * A touch on the slide pad that ends sooner than this turns the ship exactly one step (one tick of rotation, 8 degrees),
+   * however long the tap was, so a tap aims in small amounts. A touch held longer turns continuously from this point on.
+   * 0 turns the old way: the ship turns for as long as the finger is down (a tap is then 2 to 4 steps).
+   */
+  tapMs: number;
 }
-export const DEFAULT_TOUCH: TouchTuning = { deadZone: 0.2, autoFireTicks: 10, pulseTicks: 2 };
+export const DEFAULT_TOUCH: TouchTuning = { deadZone: 0.2, autoFireTicks: 10, pulseTicks: 2, tapMs: 50 };
 
 const TICK_MS = 25; // the sim's step (40 Hz)
 
@@ -46,7 +52,7 @@ export function autoFire(heldMs: number, t: TouchTuning = DEFAULT_TOUCH): boolea
 }
 
 type Zone = "pad" | "cluster";
-interface Finger { zone: Zone; frac: number; fireSince: number | null }
+interface Finger { zone: Zone; frac: number; fireSince: number | null; padDir: number; padSince: number }
 
 /**
  * Every finger that is down, and the input they add up to. The pad and the cluster are each one control, so a finger
@@ -58,13 +64,14 @@ export class TouchState {
   tuning: TouchTuning;
   private fingers = new Map<number, Finger>();
   private latchUntil = 0;
+  private nudge = 0; // rotate bits owed to the next sample: a tap's one step, held until a tick has seen it
 
   constructor(tuning: TouchTuning = { ...DEFAULT_TOUCH }) { this.tuning = tuning; }
 
   get active(): number { return this.fingers.size; }
 
   down(id: number, zone: Zone, frac: number, now: number): void {
-    const f: Finger = { zone, frac, fireSince: null };
+    const f: Finger = { zone, frac, fireSince: null, padDir: 0, padSince: 0 };
     this.fingers.set(id, f);
     this.update(f, now);
   }
@@ -78,6 +85,13 @@ export class TouchState {
   clear(): void { this.fingers.clear(); }
 
   private update(f: Finger, now: number): void {
+    if (f.zone === "pad") {
+      const d = padBits(f.frac, this.tuning.deadZone);
+      if (d !== f.padDir) { // a new direction (or the middle): its clock starts now, and a tap is owed one step
+        f.padDir = d; f.padSince = now;
+        if (d && this.tuning.tapMs > 0) this.nudge |= d;
+      }
+    }
     const fire = f.zone === "cluster" && (clusterBits(f.frac) & Input.FIRE) !== 0;
     if (fire && f.fireSince === null) { f.fireSince = now; this.latchUntil = Math.max(this.latchUntil, now + this.tuning.pulseTicks * TICK_MS); }
     else if (!fire) f.fireSince = null;
@@ -100,9 +114,14 @@ export class TouchState {
 
   /** The 5-bit input to send this tick. */
   bits(now: number): number {
-    let bits = 0, fire = now < this.latchUntil;
+    let bits = this.nudge, fire = now < this.latchUntil;
+    this.nudge = 0;
     for (const f of this.fingers.values()) {
-      if (f.zone === "pad") { bits |= padBits(f.frac, this.tuning.deadZone); continue; }
+      if (f.zone === "pad") {
+        // held past tapMs it is a turn, not a tap: from there the ship turns for as long as the finger stays
+        if (f.padDir && now - f.padSince >= this.tuning.tapMs) bits |= f.padDir;
+        continue;
+      }
       bits |= clusterBits(f.frac) & ~Input.FIRE;
       if (f.fireSince !== null && autoFire(now - f.fireSince, this.tuning)) fire = true;
     }

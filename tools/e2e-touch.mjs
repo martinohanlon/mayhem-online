@@ -61,13 +61,13 @@ try {
   check("menu is closed in a game started from a URL", (await ev(`document.getElementById("menu").classList.contains("hidden")`)) === true);
 
   // --- slide pad: the finger's position is the state ---
-  await touch("touchStart", [{ id: 1, ...at(pad, 0.08) }]); await wait(120);
+  await touch("touchStart", [{ id: 1, ...at(pad, 0.08) }]); await wait(250); // past the tap time, so the turn is held
   const L = await bits();
   await touch("touchMove", [{ id: 1, ...at(pad, 0.5) }]); await wait(120);
   const C = await bits();
-  await touch("touchMove", [{ id: 1, ...at(pad, 0.92) }]); await wait(120);
+  await touch("touchMove", [{ id: 1, ...at(pad, 0.92) }]); await wait(250);
   const R = await bits();
-  await touch("touchMove", [{ id: 1, x: Math.round(pad.x + pad.w + 150), y: at(pad, 0.5).y }]); await wait(120); // past the edge of the pad
+  await touch("touchMove", [{ id: 1, x: Math.round(pad.x + pad.w + 150), y: at(pad, 0.5).y }]); await wait(250); // past the edge of the pad
   const past = await bits();
   await touch("touchEnd", []); await wait(60);
   const none = await bits();
@@ -81,7 +81,7 @@ try {
   const a0 = (await shipNow()).angle;
   await touch("touchStart", [{ id: 2, ...at(cluster, 0.6) }, { id: 1, ...at(pad, 0.08) }]); await wait(400);
   const a1 = (await shipNow()).angle;
-  await touch("touchMove", [{ id: 2, ...at(cluster, 0.6) }, { id: 1, ...at(pad, 0.92) }]); await wait(800);
+  await touch("touchMove", [{ id: 2, ...at(cluster, 0.6) }, { id: 1, ...at(pad, 0.92) }]); await wait(400); // under half a turn each way, or the angle difference wraps
   const a2 = (await shipNow()).angle;
   await touch("touchEnd", []);
   const d1 = (((a1 - a0) % 360) + 540) % 360 - 180, d2 = (((a2 - a1) % 360) + 540) % 360 - 180;
@@ -125,7 +125,7 @@ try {
   check("holding Thrust fires the engine", s1.thrust > 0 && s0.thrust === 0, JSON.stringify([s0, s1]));
 
   // --- two thumbs at once ---
-  await touch("touchStart", [{ id: 1, ...at(pad, 0.08) }, { id: 2, ...at(cluster, 0.6) }]); await wait(100);
+  await touch("touchStart", [{ id: 1, ...at(pad, 0.08) }, { id: 2, ...at(cluster, 0.6) }]); await wait(250); // past the tap time (tapMs 50), so the turn is held
   const two = await bits();
   await shot("phone-game.png");
   await touch("touchEnd", []);

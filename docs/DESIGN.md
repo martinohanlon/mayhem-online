@@ -122,7 +122,7 @@ A build-time tool turns the legacy assets into runtime assets:
 - Bullets/debris drawn as sprites/points in the renderer, not burned into the level bitmap.
 
 ### 3.5 Input
-Five actions → very touch-friendly: two thumbs, left = rotate L/R, right = thrust/shield/fire. Keyboard and gamepad mappings carry over from the old defaults (README table). Input is sampled once per sim tick and sent as a 5-bit bitfield, which is also the entire network input payload. On a phone see §14.
+Five actions → very touch-friendly: two thumbs, left = rotate L/R, right = thrust/shield/fire. Keyboard mappings carry over from the old defaults (README table). Gamepad (Xbox layout): left stick or D-pad turns, A or the left trigger thrusts, X or the right trigger fires, B or the left bumper shields, Start is the menu; the first pad is ship 1's, and so on. Input is sampled once per sim tick and sent as a 5-bit bitfield, which is also the entire network input payload. On a phone see §14.
 
 ---
 
@@ -387,7 +387,7 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 
 ## 14. Mobile layout and touch controls (proposed 2026-12-23, from Martin's sketch)
 
-Status: built in the browser (milestone 4.1 and 4.2, see ARCHITECTURE section 6, Touch) and now being tuned by feel. The numbers are starting points: `?dead=` and `?autofire=` try other values. Added when building: the phone's Back button acts as Esc, and menus get a tappable Back row.
+Status: built in the browser (milestone 4.1 and 4.2, see ARCHITECTURE section 6, Touch) and now being tuned by feel. The numbers are starting points: `?dead=`, `?autofire=` and `?tap=` try other values. A quick tap on the slide pad turns the ship exactly one step (8 degrees), so small taps aim; a finger held longer than the tap time (50 ms, set by feel on a phone) turns continuously. Added when building: the phone's Back button acts as Esc, and menus get a tappable Back row.
 
 ### 14.1 Layout
 

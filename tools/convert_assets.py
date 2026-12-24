@@ -3,6 +3,9 @@
 Usage: python tools/convert_assets.py [path-to-legacy-mayhem-repo]
 Default legacy path: ../mayhem
 
+The level collision bitmaps live in this repo, in assets-src/levelN/ (see assets-src/README.md): edit those, then re-run.
+The converter reads them from there first and falls back to the legacy repo for any that are missing.
+
 Outputs to packages/client/public/assets/. Re-run is idempotent.
 Scope: levels 1-6, the 4 ships, explosion sheet, powerups, sound effects.
 """
@@ -12,6 +15,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(os.path.dirname(ROOT), "mayhem")
 OUT = os.path.join(ROOT, "packages", "client", "public", "assets")
+KEEP = os.path.join(ROOT, "assets-src")  # the collision sources kept in this repo
 
 
 def out(*p):
@@ -92,7 +96,9 @@ for n, spec in enumerate(LEVELS, start=1):
     Image.open(os.path.join(lvl, f"Mini_map{n}.bmp")).convert("RGB").save(out(f"level{n}", "minimap.png"))
     # solid = any non-black pixel of the collision bitmap (levels 1-5 use the art itself)
     w, h = m.size
-    cw, ch, solid = read_bmp8_solid(os.path.join(lvl, spec.get("collision", f"Mayhem_Level{n}_Map_256c.bmp")))
+    cname = spec.get("collision", f"Mayhem_Level{n}_Map_256c.bmp")
+    kept = os.path.join(KEEP, f"level{n}", cname)
+    cw, ch, solid = read_bmp8_solid(kept if os.path.exists(kept) else os.path.join(lvl, cname))
     assert (cw, ch) == (w, h)
     with open(out(f"level{n}", "collision.bin"), "wb") as f:
         f.write(pack_bits(solid))

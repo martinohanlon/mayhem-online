@@ -7,6 +7,7 @@ import { ClientSession, JoinRequest, SeatType, TIMED_MINUTES, linkRng, troubledC
 import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
 import { TouchControls, createTouchControls } from "./touch";
+import { createGamepads } from "./gamepad";
 import { Controller, Setup, buildPanel } from "./panel";
 
 const TICK = 1 / 40; // the sim's fixed step: the original's 0.025 s time base
@@ -202,6 +203,8 @@ async function main() {
   addEventListener("pointerdown", () => sfx.unlock());
   const any = (c: string[]) => c.some((k) => down.has(k));
   const touchBits = () => touchUi?.bits() ?? 0;
+  const pads = createGamepads(); // an Xbox (or any standard) pad: stick or D-pad turns, A or LT thrust, X or RT fire, B or LB shield, Start menu
+  const padsFor = (i: number | null) => (menu.visible ? 0 : i === null ? pads.anyBits() : pads.bits(i)); // keys are ignored while a menu is up, and so are pads
   const humanInput = (i: number) => {
     const humans = setup.controllers.slice(0, setup.count).filter((c) => c === "human").length;
     // a lone human can use any key set; with several humans, ship i uses key set i
@@ -211,10 +214,10 @@ async function main() {
       bits |= (any(k.left) ? Input.LEFT : 0) | (any(k.right) ? Input.RIGHT : 0) | (any(k.thrust) ? Input.THRUST : 0) |
         (any(k.shield) ? Input.SHIELD : 0) | (any(k.fire) ? Input.FIRE : 0);
     }
-    return humans === 1 ? bits | touchBits() : bits;
+    return humans === 1 ? bits | touchBits() | padsFor(null) : bits | padsFor(i);
   };
   const anyKeysInput = () => {
-    let bits = touchBits();
+    let bits = touchBits() | padsFor(null);
     for (const k of KEYS) {
       bits |= (any(k.left) ? Input.LEFT : 0) | (any(k.right) ? Input.RIGHT : 0) | (any(k.thrust) ? Input.THRUST : 0) |
         (any(k.shield) ? Input.SHIELD : 0) | (any(k.fire) ? Input.FIRE : 0);
@@ -244,6 +247,7 @@ async function main() {
     document.getElementById("help")!.classList.add("hidden");
     const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
     if (q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
+    if (q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)
     if (q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
     (window as unknown as { __touch?: TouchControls }).__touch = touchUi; // for tests and the console
     // The phone's Back button (or back swipe) is Esc: close or step back in the menu, or open the game menu in a game.
@@ -270,7 +274,7 @@ async function main() {
     count: Math.min(MAX_SHIPS, Math.max(2, Number(q.get("players")) || 2)), // local play starts with you against one bot
     local: ["human", "bot", "bot", "bot"] as SeatType[],
     hosted: ["human", "any", "any", "any"] as SeatType[],
-    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 0 /* 0 lives, 1 time */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
+    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
   };
   const seatTypes = () => (startMode === "local" ? cfg.local : cfg.hosted);
   const seatOptions = () => (startMode === "local" ? LOCAL_TYPES : HOST_TYPES);
@@ -379,6 +383,8 @@ async function main() {
     { kind: "text", label: "P4  Y U O I 0", hidden: keys },
     { kind: "text", label: "A lone human can use any set.", hidden: keys },
     { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel", hidden: keys },
+    { kind: "text", label: "Xbox pad: stick or D-pad turns, A or LT thrust," },
+    { kind: "text", label: "X or RT fire, B or LB shield, Start menu." },
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
     { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." },
@@ -454,7 +460,20 @@ async function main() {
     render(Math.min(1, Math.max(0, target - Math.floor(target))));
   };
 
+  // Pads in menus: the stick or D-pad moves, A chooses, B goes back, Start opens or closes the game menu. In a game only A's
+  // "Enter" jobs remain (restart a finished match, start a waiting online one); B is the shield there, so it never opens a menu.
+  const pollPads = (now: number) => {
+    if (pads.startPressed()) { if (!menu.visible) openMenu(); else if (menu.current.id === "gamemenu") menu.escape(); }
+    for (const code of pads.menuKeys(now)) {
+      if (menu.visible) { sfx.unlock(); menu.key(code); continue; }
+      if (code !== "Enter") continue;
+      if (session) { if (session.state === "waiting" && session.waiting.canStart) session.startNow(); }
+      else if (world.over && world.overTick > 40) restart();
+    }
+  };
+
   function frame(now: number) {
+    pollPads(now);
     if (session) { onlineFrame(now); requestAnimationFrame(frame); return; }
     let dt = (now - last) / 1000; last = now;
     dt = Math.min(dt, 0.25);
