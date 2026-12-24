@@ -9,7 +9,7 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 - **You can't see the canvas.** Verify with tests, typecheck and build, and say plainly when something is unverified visually.
 - **Rulings are recorded** in `docs/adr/` (0008 for the bug rulings) and docs/DESIGN.md Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
 - **Out of scope for v1:** DCA turrets, commercial release. Non-commercial and OSS only.
-- **Branches:** `main` is the default and gets releases; work goes on `development` (the Pi follows it until the first release). CI runs only on a push to `main`, so run `pnpm typecheck`, `pnpm test` and `pnpm build` yourself. If you change the wire protocol, bump `PROTOCOL_VERSION` in `packages/shared/src/protocol.ts` and say so (players with an old page open get "protocol mismatch").
+- **Branches:** `main` is the default and gets releases; work goes on `development` (the Pi follows it for now; it will move to `main`, but not yet, so it stays on `development` after the first release until Martin says). CI runs only on a push to `main`, so run `pnpm typecheck`, `pnpm test` and `pnpm build` yourself. If you change the wire protocol, bump `PROTOCOL_VERSION` in `packages/shared/src/protocol.ts` and say so (players with an old page open get "protocol mismatch").
 - Commit only when asked. Commit messages end with the Co-Authored-By line given by the harness. `mayhem.code-workspace` is the user's file, so leave it alone.
 
 ## Commands (pnpm workspace)

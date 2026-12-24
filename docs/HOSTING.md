@@ -140,7 +140,7 @@ In the Cloudflare dashboard the tunnel shows **Healthy**. Then from any other de
 
 Do this each time there is a new version to put live. It takes a couple of minutes (the build is the slow part), and the site is only down for the few seconds while the game container restarts. The tunnel stays up the whole time, so players see the game reconnect, not a Cloudflare error page.
 
-1. On your PC, commit and push the change to the branch the Pi follows. Until the first release that is `development`. After it, the Pi should follow `main` (see "Which branch" below).
+1. On your PC, commit and push the change to the branch the Pi follows. That is `development` for now. The Pi will move to `main`, but not yet: it stays on `development` after the first release until the switch is made (see "Which branch" below).
 2. On the Pi:
 
    ```sh
@@ -172,7 +172,7 @@ GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
 
 When it is fixed, `git checkout development` (or `main`) and pull again. If `git pull` complains about local changes, you edited a file on the Pi (it should only ever have `deploy/.env`, which git ignores): `git status` shows which, and `git restore <file>` discards the edit.
 
-**Which branch.** Check what the Pi follows with `git branch --show-current`. To move it to `main` once there is a release, run `git fetch && git checkout main && git pull`, then rebuild as above.
+**Which branch.** Check what the Pi follows with `git branch --show-current`. To move it to `main` when the time comes, run `git fetch && git checkout main && git pull`, then rebuild as above.
 
 **The Pi itself.** The operating system and Docker are separate from the game and updated separately, now and then:
 
