@@ -46,7 +46,7 @@ The world is plain data (`World` in `sim.ts`): ships (each with its own bullet a
 4. shot creation and bullet flight
 5. explosion and debris steps
 6. powerup spawn/pickup/expiry
-7. warp zones (level 1) and horizontal wrap (levels 5–6, `wrapx`)
+7. warp zones (level 1) and horizontal wrap (levels 4–6, `wrapx`)
 8. match end check, then `tick++`
 
 The order matters for bit-exact behaviour; change it only deliberately (it breaks the golden replays, §5).

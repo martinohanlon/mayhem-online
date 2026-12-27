@@ -80,8 +80,10 @@ LEVELS = [
                     [546, 599, 327], [660, 697, 447], [350, 435, 621], [596, 697, 1141]], "edge": EDGE_PLAIN},
     {"platforms": [[14, 65, 111], [38, 93, 1121], [713, 760, 231], [473, 540, 617], [565, 616, 459],
                     [343, 398, 207], [316, 385, 805], [492, 548, 987], [66, 145, 1180]], "edge": EDGE_PLAIN},
-    {"platforms": [[19, 69, 111], [32, 84, 1121], [705, 755, 231], [487, 547, 617], [556, 607, 459],
-                    [344, 393, 207], [326, 377, 805], [502, 554, 987], [66, 145, 1180]], "edge": EDGE_PLAIN},
+    # level 4 is new (built by tools/level4/level4_generator.py, platforms from its P list); it has its own collision bitmap and wraps
+    {"platforms": [[110, 175, 213], [700, 760, 165], [185, 245, 1110], [560, 625, 1125], [45, 100, 585],
+                    [375, 430, 305], [445, 510, 665], [635, 690, 500], [300, 365, 918]], "edge": EDGE_WRAP,
+     "collision": "Mayhem_Level4_Collision.bmp"},
     {"platforms": [[504, 568, 985], [464, 513, 333], [428, 497, 531], [178, 241, 875], [8, 37, 187],
                     [302, 351, 271], [434, 521, 835], [60, 127, 1045], [348, 377, 1089], [499, 586, 1165],
                     [68, 145, 1181]], "edge": EDGE_WRAP},
@@ -91,9 +93,11 @@ LEVELS = [
 ]
 for n, spec in enumerate(LEVELS, start=1):
     lvl = os.path.join(SRC, "assets", f"level{n}")
-    m = Image.open(os.path.join(lvl, f"Mayhem_Level{n}_Map_256c.bmp")).convert("RGB")
+    art = os.path.join(KEEP, f"level{n}", f"Mayhem_Level{n}_Map_256c.bmp")  # the art kept in this repo wins over the legacy one
+    m = Image.open(art if os.path.exists(art) else os.path.join(lvl, f"Mayhem_Level{n}_Map_256c.bmp")).convert("RGB")
     m.save(out(f"level{n}", "map.png"))
-    Image.open(os.path.join(lvl, f"Mini_map{n}.bmp")).convert("RGB").save(out(f"level{n}", "minimap.png"))
+    mini = os.path.join(KEEP, f"level{n}", f"Mini_map{n}.bmp")  # a minimap kept in this repo wins over the legacy one
+    Image.open(mini if os.path.exists(mini) else os.path.join(lvl, f"Mini_map{n}.bmp")).convert("RGB").save(out(f"level{n}", "minimap.png"))
     # solid = any non-black pixel of the collision bitmap (levels 1-5 use the art itself)
     w, h = m.size
     cname = spec.get("collision", f"Mayhem_Level{n}_Map_256c.bmp")

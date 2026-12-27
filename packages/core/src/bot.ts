@@ -182,6 +182,7 @@ function wallRepulsion(l: LevelData, cx: number, cy: number): { x: number; y: nu
 
 const HOVER_HEIGHT = 50;
 const LIFTOFF_CLEAR = 28; // px above the pad before a bot may tilt, aim or shoot (tilted over a pad it falls back and crashes)
+const PAD_SHADOW = 40; // px above a pad within which a bot flying over or beside it does not descend (see the thrust decision)
 const LIFTOFF_SPEED = 1.2; // px/tick: how fast a bot climbs off a pad, unless rock above the pad needs it to go slower
 const CEILING_MARGIN = 4; // px kept between the ship and a ceiling when a liftoff runs out of speed
 // Humans crash while fighting and landing, not while flying a corridor. Low skill is sloppiness in fights; travelling
@@ -322,6 +323,14 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   if (needFuel && !goHome && rep.y < 0) rep.y = 0;
   const care = engaged ? skill.wallCare : Math.max(skill.wallCare, TRAVEL_CARE);
   dvx += rep.x * 0.8 * care; dvy += rep.y * 0.8 * care;
+  // Just off a pad, still beside or over it: do not sink until clear of its edge (a ship that drifts sideways while it
+  // sinks lands on the pad's corner, as it did leaving the top-right base of level 4 and base 4 of level 6).
+  if (!s.landed && s.vy > -0.3 && dvy > -0.15 && !(needFuel && !goHome)) { // only when it is not already climbing away
+    for (const p of w.level.platforms) {
+      const above = p.yflat - (s.y + 32);
+      if (above >= -4 && above <= PAD_SHADOW && s.x + 32 + 6 > p.xmin && s.x - 6 < p.xmax && (s.x + 16 < p.xmin || s.x + 16 > p.xmax)) { dvy = Math.min(dvy, -0.15); dvx = s.x + 16 < p.xmin ? Math.min(dvx, -0.6) : Math.max(dvx, 0.6); break; } // and edge away from it
+    }
+  }
 
   // ---- aim / shoot ----
   let wantAim: number | null = null;

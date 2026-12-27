@@ -5,57 +5,57 @@
   "height": 1200,
   "platforms": [
     {
-      "xmin": 19,
-      "xmax": 69,
-      "yflat": 111
+      "xmin": 110,
+      "xmax": 175,
+      "yflat": 213
     },
     {
-      "xmin": 32,
-      "xmax": 84,
-      "yflat": 1121
+      "xmin": 700,
+      "xmax": 760,
+      "yflat": 165
     },
     {
-      "xmin": 705,
-      "xmax": 755,
-      "yflat": 231
+      "xmin": 185,
+      "xmax": 245,
+      "yflat": 1110
     },
     {
-      "xmin": 487,
-      "xmax": 547,
-      "yflat": 617
+      "xmin": 560,
+      "xmax": 625,
+      "yflat": 1125
     },
     {
-      "xmin": 556,
-      "xmax": 607,
-      "yflat": 459
+      "xmin": 45,
+      "xmax": 100,
+      "yflat": 585
     },
     {
-      "xmin": 344,
-      "xmax": 393,
-      "yflat": 207
+      "xmin": 375,
+      "xmax": 430,
+      "yflat": 305
     },
     {
-      "xmin": 326,
-      "xmax": 377,
-      "yflat": 805
+      "xmin": 445,
+      "xmax": 510,
+      "yflat": 665
     },
     {
-      "xmin": 502,
-      "xmax": 554,
-      "yflat": 987
+      "xmin": 635,
+      "xmax": 690,
+      "yflat": 500
     },
     {
-      "xmin": 66,
-      "xmax": 145,
-      "yflat": 1180
+      "xmin": 300,
+      "xmax": 365,
+      "yflat": 918
     }
   ],
   "edge": {
     "leftx": 0,
-    "rightx": 791,
+    "rightx": 790,
     "topy": 0,
     "bottomy": 1500,
-    "wrapx": false,
+    "wrapx": true,
     "wrapy": false
   },
   "warps": [],

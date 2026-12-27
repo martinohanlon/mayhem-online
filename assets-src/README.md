@@ -5,7 +5,8 @@ legacy `mayhem` repo.
 
 | Level | Collision source | Also the art |
 |---|---|---|
-| 1 to 5 | `levelN/Mayhem_LevelN_Map_256c.bmp` | yes: the art is the collision (any non-black pixel is solid) |
+| 1 to 3, 5 | `levelN/Mayhem_LevelN_Map_256c.bmp` | yes: the art is the collision (any non-black pixel is solid) |
+| 4 | `level4/Mayhem_Level4_Collision.bmp` | no: `Mayhem_Level4_Map_256c.bmp` is the art, and has the same size. Level 4 is generated: see `tools/level4/` |
 | 6 | `level6/Mayhem_Level6_Collision.bmp` | no: `Mayhem_Level6_Map_256c.bmp` is the art, and has the same size |
 
 8-bit uncompressed BMPs. **Black is empty, any other colour is solid.** The file format that comes out
@@ -17,4 +18,4 @@ That rewrites `map.png` and `collision.bin` for every level. Platforms, warps an
 in the `LEVELS` table in `tools/convert_assets.py`, so moving a base means changing both. Commit the BMP and the
 regenerated assets together.
 
-The minimaps (`Mini_mapN.bmp`) are not kept here; they are still read from the legacy repo.
+The minimaps (`Mini_mapN.bmp`) are still read from the legacy repo, except one kept here (`level4/Mini_map4.bmp`), which wins when present.
