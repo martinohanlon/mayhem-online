@@ -86,7 +86,8 @@ LEVELS = [
      "collision": "Mayhem_Level4_Collision.bmp"},
     {"platforms": [[504, 568, 985], [464, 513, 333], [428, 497, 531], [178, 241, 875], [8, 37, 187],
                     [302, 351, 271], [434, 521, 835], [60, 127, 1045], [348, 377, 1089], [499, 586, 1165],
-                    [68, 145, 1181]], "edge": EDGE_WRAP},
+                    [68, 145, 1181]], "edge": EDGE_WRAP,
+     "collision": "Mayhem_Level5_Collision.bmp"},  # level 5's art has its own pads and lamps (tools/level5/), so it has a separate collision bitmap
     {"platforms": [[19, 69, 111], [32, 84, 1121], [556, 607, 459], [487, 547, 617], [705, 755, 231],
                     [344, 393, 207], [326, 377, 805], [502, 554, 987], [66, 145, 1180]], "edge": EDGE_WRAP,
      "collision": "Mayhem_Level6_Collision.bmp"},  # level 6 has a separate collision bitmap

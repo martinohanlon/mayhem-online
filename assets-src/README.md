@@ -5,8 +5,9 @@ legacy `mayhem` repo.
 
 | Level | Collision source | Also the art |
 |---|---|---|
-| 1 to 3, 5 | `levelN/Mayhem_LevelN_Map_256c.bmp` | yes: the art is the collision (any non-black pixel is solid) |
+| 1 to 3 | `levelN/Mayhem_LevelN_Map_256c.bmp` | yes: the art is the collision (any non-black pixel is solid) |
 | 4 | `level4/Mayhem_Level4_Collision.bmp` | no: `Mayhem_Level4_Map_256c.bmp` is the art, and has the same size. Level 4 is generated: see `tools/level4/` |
+| 5 | `level5/Mayhem_Level5_Collision.bmp` | no: `Mayhem_Level5_Map_256c.bmp` is the art (the original with redrawn pads), and has the same size. Both are made from `Mayhem_Level5_Original.bmp` by `tools/level5/level5_pads.mjs` |
 | 6 | `level6/Mayhem_Level6_Collision.bmp` | no: `Mayhem_Level6_Map_256c.bmp` is the art, and has the same size |
 
 8-bit uncompressed BMPs. **Black is empty, any other colour is solid.** The file format that comes out

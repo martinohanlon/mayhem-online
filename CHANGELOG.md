@@ -10,6 +10,7 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ### Changed
 
+- Level 5: the lime-green landing pads are now thick glowing plates (cream-white shading to amber, like the spark plug) with a hotter lamp block at each end, the start bases glowing along the whole plate and the other landing places only at their ends; the upside-down bounce pad at the top is redrawn the same way. The empty space has a warm haze and drifting motes that thicken around the lighter parts of the map (the spark plug, the pale metal, the pads). The level plays exactly as before (same collision).
 - The game-over panel lists the players in finishing order, winner first (numbered 1., 2., ...), instead of by player number.
 - On a phone the on-screen messages say "Back" where they said "Esc" (the connection error and disconnected messages and the game-over panel).
 
