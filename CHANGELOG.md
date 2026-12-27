@@ -11,6 +11,7 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ### Fixed
 
+- The explosion sound could play twice, overlapping, for one explosion in online play: on a laggy link the client sometimes predicts a ship's death, has it taken back by the next snapshot, then sees it confirmed a few ticks later. A ship now plays its explosion sound at most once per life.
 - Bots on level 6 crashed into the rock above base 4 every time they took off from it: they climbed fast and coasted into the low ceiling. They now climb only as fast as the room above allows. (Bots on that base can still crash a little later, while flying out of the cave to the left.)
 - The fuel powerup showed a countdown, although it refills fuel at once and has nothing to hold. It now just refills, shows no icon or timer, and no longer replaces a powerup the ship is already holding.
 - The Docker container reported "unhealthy" although the game was working: the healthcheck now calls `127.0.0.1` instead of `localhost`, because the server listens on IPv4 and `wget` in the Alpine image tried IPv6 first.

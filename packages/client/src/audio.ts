@@ -51,6 +51,7 @@ export class Sfx {
   private prev: Array<{ free: boolean[]; explode: boolean }> = [];
   private ticks = 0;
   private lastShot: number[] = [];
+  private lastBoom: number[] = []; // tick of each ship's last explosion sound
 
   constructor(private base: string) {
     // fetch early; decoding needs an AudioContext, which browsers only allow after a user gesture
@@ -126,6 +127,17 @@ export class Sfx {
     s.connect(bus.gain); s.start();
   }
 
+  /**
+   * A ship's explosion sound. A ship cannot die again until it has respawned (respawnTicks later), so a second "start of
+   * an explosion" inside that time is the same explosion seen twice: online, a predicted explosion that the next snapshot
+   * takes back and then confirms a few ticks later would otherwise play the sound twice, overlapping.
+   */
+  private boom(ship: number, w: World): void {
+    if (this.ticks - (this.lastBoom[ship] ?? -1e9) < w.tunables.respawnTicks) return;
+    this.lastBoom[ship] = this.ticks;
+    this.once("boom", ship);
+  }
+
   private setLoop(l: Loop, n: Name, on: boolean, ship: number): void {
     if (on) l.off = 0;
     if (on && !l.src) {
@@ -146,7 +158,7 @@ export class Sfx {
   stopAll(): void {
     this.loops.forEach((ship, i) => { for (const n of LOOPS) { ship[n].off = Infinity; this.setLoop(ship[n], n, false, i); } });
     this.loops = [];
-    this.buses = []; this.mix = []; this.rel = []; this.prev = []; this.lastShot = []; // the next match may have another ship count
+    this.buses = []; this.mix = []; this.rel = []; this.prev = []; this.lastShot = []; this.lastBoom = []; // the next match may have another ship count
   }
 
   /** Set each ship's volume and pan for the listener (smoothly, so nothing clicks). */
@@ -178,13 +190,13 @@ export class Sfx {
       if (s.rebound) this.once("rebound", i);
       if (this.listener === null) {
         if (s.fireDelay) this.once("shoot", i);
-        if (s.explode && s.explodeTick === 1) this.once("boom", i);
+        if (s.explode && s.explodeTick === 1) this.boom(i, w);
       } else {
         // online: other ships are predicted from their last input, so the fire-pressed and first-tick-of-explosion
         // moments can be skipped over by a snapshot; look for what changed since the last tick instead
         const before = this.prev[i];
         if (firedThisTick(before?.free, s) && this.ticks - (this.lastShot[i] ?? -99) >= SHOT_GAP_TICKS) { this.lastShot[i] = this.ticks; this.once("shoot", i); }
-        if (before && s.explode && !before.explode) this.once("boom", i);
+        if (before && s.explode && !before.explode) this.boom(i, w);
         this.prev[i] = { free: s.bullets.map((b) => b.free), explode: s.explode };
       }
     }
