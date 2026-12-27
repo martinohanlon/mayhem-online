@@ -23,7 +23,7 @@ A level has up to three bitmaps (see [assets-src/README.md](../assets-src/README
 
 Players and bots only ever meet the collision bitmap, so the rules below (and the checker) apply to it; with a separate background, check that the art does not show gaps or walls that the collision bitmap does not have, because the checker cannot see that.
 
-- Edges are plain, or wrap left–right (`wrapx`, as levels 5 and 6), in which case the openings at the left and right edges must match in both the collision bitmap and the art.
+- Edges are plain, or wrap left–right (`wrapx`, as levels 4, 5 and 6), in which case the openings at the left and right edges must match in both the collision bitmap and the art.
 
 ## Bases and platforms
 
@@ -62,3 +62,7 @@ Use `tools/bot-bases.ts` at easy and hard skill:
 3. Raise the level count: the arena and random-level choice use a default of 6 (`levels` in the Lobby, `ARENA_LEVEL` range in `packages/server/src/config.ts`).
 4. Decide numbering first if plan item 3.18 (drop level 4) goes ahead, so levels are not renumbered twice.
 5. Run `check-level.ts`, `bot-bases.ts`, then `pnpm typecheck`, `pnpm test`, `pnpm build`. Adding a level does not change the golden replays.
+
+## Level 4: a generated level
+
+Level 4 is made by a script rather than drawn: `tools/level4/level4_generator.py` (needs Python with numpy, scipy and pillow) writes the art, the collision bitmap, the minimap and the platform list, and `tools/level4/level4_check.py` checks the result (clearances, platforms, routes, seam). Run the generator into a scratch folder, check it, copy the three bitmaps into `assets-src/level4/` and the platform list (`P.json`) into the `LEVELS` entry in `tools/convert_assets.py`, then run `check-level.ts`. Change the layout lists at the top of the generator (platforms `P`, chambers `CH`, tunnels `TU`) rather than editing the bitmap by hand.

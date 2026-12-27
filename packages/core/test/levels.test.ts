@@ -27,8 +27,8 @@ describe("levels 1-6", () => {
     });
   }
 
-  it("only levels 5 and 6 wrap horizontally", () => {
-    for (let n = 1; n <= 6; n++) expect(loadWorld(1, undefined, n).level.edge.wrapx).toBe(n >= 5);
+  it("only levels 4, 5 and 6 wrap horizontally", () => {
+    for (let n = 1; n <= 6; n++) expect(loadWorld(1, undefined, n).level.edge.wrapx).toBe(n >= 4);
   });
 
   it("wrapping levels: a ship that leaves the left edge reappears on the right, and vice versa", () => {
