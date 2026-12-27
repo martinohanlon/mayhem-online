@@ -214,6 +214,9 @@ CR={1:ramp([(0,96,100),(30,190,180),(190,255,240)],3),
     3:ramp([(120,24,96),(220,60,170),(255,180,230)],3)}
 DECK=ramp([(255,250,160),(255,224,0),(200,150,0)],3)
 CAP=ramp([(255,128,0),(160,64,0)],2)
+# the landing places that are not start bases: dark and unlit, so they do not look like the glowing bases
+DECK2=ramp([(112,88,48),(92,70,36),(68,50,26)],3)
+CAP2=ramp([(84,52,20),(52,30,12)],2)
 
 # cracked plates: warped Voronoi cells
 def cells(step,seed):
@@ -245,11 +248,12 @@ idxim[solid]=ROCK+np.clip((shade[solid]*31).round(),0,31).astype(np.uint8)
 # crystals
 for k in (1,2,3):
     for s in (1,2,3): idxim[(cry==k*4+s)&solid]=CR[k]+{1:1,2:0,3:2}[s]
-for a,b,y in P:
-    for j,c in enumerate([0,0,1,1,2,2]): idxim[y+1+j,a:b+1]=DECK+c
+for n,(a,b,y) in enumerate(P):
+    DK,CP=(DECK,CAP) if n<4 else (DECK2,CAP2)   # the first four platforms are the start bases
+    for j,c in enumerate([0,0,1,1,2,2]): idxim[y+1+j,a:b+1]=DK+c
     for x0 in (a,b-6):
-        idxim[y+1:y+7,x0:x0+7]=CAP; idxim[y+6,x0:x0+7]=CAP+1
-    for x in range(a+12,b-10,9): idxim[y+4:y+7,x:x+2]=CAP+1
+        idxim[y+1:y+7,x0:x0+7]=CAP; idxim[y+6,x0:x0+7]=CAP+1   # only the ends are lit, on every platform
+    for x in range(a+12,b-10,9): idxim[y+4:y+7,x:x+2]=CP+1
 solid=idxim>0
 np.save(OUT+'/solid.npy',solid)
 # ---- glow and sparkles: art only, never part of the collision mask. Ordered dither, no blending.
@@ -268,11 +272,13 @@ for k in (1,2,3):
     src=((cry//4)==k)&(cry>0)
     d=ndi.distance_transform_edt(~src)
     glow(.85*np.exp(-d/13)*(d<42),[(0,0,0),tint[k]])
-# base glow: soft amber halo over each deck; the first four platforms are the start bases and glow bright, the other landing places a duller orange
+# base glow: soft amber halo along each start base (the first four platforms); the other landing places glow only at their two ends
 for n,(a,b,y) in enumerate(P):
-    dxx=np.maximum(np.maximum(a-X,X-b),0); dyy=y+1-Y
-    d=np.hypot(dxx,np.where(dyy>0,dyy*.8,-dyy*2.2))
-    glow(.9*np.exp(-d/12)*(d<38),[(0,0,0),(190,100,0) if n<4 else (100,52,0)])
+    dyy=y+1-Y
+    for x0,x1 in ([(a,b)] if n<4 else [(a,a+6),(b-6,b)]):   # a start base glows along its whole deck, the other landing places only at their two ends
+        dxx=np.maximum(np.maximum(x0-X,X-x1),0)
+        d=np.hypot(dxx,np.where(dyy>0,dyy*.8,-dyy*2.2))
+        glow(.9*np.exp(-d/12)*(d<38),[(0,0,0),(190,100,0)])
 flat=[v for c in pal for v in c]+[0]*(768-3*len(pal))
 out=Image.fromarray(idxim,'P'); out.putpalette(flat)
 out.save(OUT+'/level4_concept.png'); out.save(OUT+'/Mayhem_Level4_Map_256c.bmp')

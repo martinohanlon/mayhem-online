@@ -60,7 +60,7 @@ Use `tools/bot-bases.ts` at easy and hard skill:
 1. Add the level to `LEVELS` in `tools/convert_assets.py` (platforms, edges, warps) and run `pnpm convert-assets`. This writes `packages/client/public/assets/levelN/` and `levels.json`.
 2. Add it to the scenario list in `packages/core/test/difficulty.test.ts` and to the level loops in the other tests that load levels by number.
 3. Raise the level count: the arena and random-level choice use a default of 6 (`levels` in the Lobby, `ARENA_LEVEL` range in `packages/server/src/config.ts`).
-4. Decide numbering first if plan item 3.18 (drop level 4) goes ahead, so levels are not renumbered twice.
+4. A new level takes the next number (level 7, and so on); it can also replace an existing one, as the new level 4 did (plan item 3.18). Nothing limits the game to six levels, but the count is set in the places named in step 3.
 5. Run `check-level.ts`, `bot-bases.ts`, then `pnpm typecheck`, `pnpm test`, `pnpm build`. Adding a level does not change the golden replays.
 
 ## Level 4: a generated level
