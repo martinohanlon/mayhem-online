@@ -169,6 +169,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. Th
 
 | Document | What it covers |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system works now: the simulation, bots, netcode, client, testing and extension checklists |
 | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | The milestones, what is done and what is next |
 | [docs/DESIGN.md](docs/DESIGN.md) | Design history and rationale, the original's bugs and quirks (Appendix A), menus and touch controls |

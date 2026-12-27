@@ -13,7 +13,7 @@ phone / browser ──https──▶ Cloudflare ◀──outbound tunnel── c
 
 - **Two containers**, defined in [deploy/docker-compose.yml](../deploy/docker-compose.yml): `mayhem` (one Node process that serves the built game page and the online game over WebSockets on port 8787) and `cloudflared` (the tunnel connector). Both restart by themselves (`restart: unless-stopped`), so the game comes back after a power cut.
 - **The domain** `mayhem-game.net` uses Cloudflare's nameservers, so Cloudflare answers DNS for it and routes the bare domain to `http://mayhem:8787` through the tunnel.
-- **Branch:** the Pi follows `development` for now and will move to `main` later (see [Updating](#updating-the-game)).
+- **Branch:** the Pi follows `main`, which only ever holds tagged releases (see [ADR 0019](adr/0019-branching-releases-and-versioning.md) and [Updating](#updating-the-game)).
 - **Public, with no inbound ports open:** the game's port is bound to the Pi itself (`127.0.0.1`) and the tunnel only goes out. Anyone with the address can play: the arena, or games they host (up to 100 at once). The server keeps no data on disk.
 - **One secret:** the tunnel token in `deploy/.env` (git-ignored and left out of the Docker image). Never paste it into chat, a commit or a screenshot. To rotate it, refresh the token on the tunnel in Cloudflare, update `.env` and run `docker compose up -d`.
 - **Settings** go in `deploy/.env` (see [deploy/.env.example](../deploy/.env.example), which lists each one with its default; only `TUNNEL_TOKEN` is required): `GAME_PORT`, `ARENA_LEVEL` (the arena's first map, 1 to 6, or 0 for no arena), `ARENA_SKILL` (the arena's bots: `easy`, `normal` or `hard`), `ARENA_MINUTES`, `ARENA_SEATS`, `MAX_ROOMS`, `REMATCH_DELAY_SECONDS` and `HEARTBEAT_MS`. Keep only the lines you change, then run `docker compose up -d`. If you change `GAME_PORT`, change the tunnel route's service URL to match. A bad value stops the game with a message naming the setting (`docker compose logs mayhem`).
@@ -44,7 +44,7 @@ You need a Raspberry Pi 4 (2 GB or more), a good 16 GB or larger microSD card, a
      IdentitiesOnly yes
    EOF
    chmod 600 ~/.ssh/config
-   git clone --branch development git@github-mayhem:martinohanlon/mayhem-online.git
+   git clone --branch main git@github-mayhem:martinohanlon/mayhem-online.git
    cd mayhem-online/deploy
    cp .env.example .env && chmod 600 .env
    nano .env                            # TUNNEL_TOKEN=<the token>; every other line is a default you can leave or delete
@@ -57,7 +57,7 @@ You need a Raspberry Pi 4 (2 GB or more), a good 16 GB or larger microSD card, a
 
 An update takes a couple of minutes (the build is the slow part). The tunnel stays up, so players see the game reconnect, not a Cloudflare error page.
 
-1. On your PC, push the change to the branch the Pi follows (`development` for now).
+1. Make the release: merge `development` into `main` (squash), tag it `vX.Y.Z`, and push, as in [ADR 0019](adr/0019-branching-releases-and-versioning.md).
 2. On the Pi, in `~/mayhem-online/deploy`:
    ```sh
    git pull
@@ -66,13 +66,13 @@ An update takes a couple of minutes (the build is the slow part). The tunnel sta
    curl localhost:8787/health           # ok rooms=1
    docker image prune -f                # now and then: clears old images
    ```
-3. Open https://mayhem-game.net, reload, and check the version line at the bottom of the main menu shows the commit you pushed.
+3. Open https://mayhem-game.net, reload, and check the version line at the bottom of the main menu shows the release version and commit you pushed.
 
 **What players notice.** An update ends the matches in progress, because the server keeps everything in memory; the arena restarts at once and a mid-game player goes back to the menu. If the wire protocol changed, a tab with the old page open shows "protocol mismatch" until it reloads. Update when nobody is playing if you can.
 
-**Roll back.** `git log --oneline -5`, `git checkout <last good commit>`, then the same `docker compose up -d --build`. When it is fixed, `git checkout development` and pull again. If `git pull` complains about local changes, `git status` shows the edited file and `git restore <file>` discards the edit (the Pi should only ever have `deploy/.env`, which git ignores).
+**Roll back.** `git log --oneline -5`, `git checkout <last good commit>`, then the same `docker compose up -d --build`. When it is fixed, `git checkout main` and pull again. To go back to an earlier release, check out its tag (`git checkout v0.1.0`) and rebuild. If `git pull` complains about local changes, `git status` shows the edited file and `git restore <file>` discards the edit (the Pi should only ever have `deploy/.env`, which git ignores).
 
-**Which branch.** `git branch --show-current` shows it. To move the Pi to `main`: `git fetch && git checkout main && git pull`, then rebuild as above.
+**Which branch.** The Pi stays on `main`: `git branch --show-current` shows it. If it is on another branch, `git fetch && git checkout main && git pull`, then rebuild as above.
 
 **The Pi itself.** Update the operating system and Docker now and then with `sudo apt update && sudo apt full-upgrade -y && sudo reboot`. Both containers start by themselves; run the checks above to be sure.
 

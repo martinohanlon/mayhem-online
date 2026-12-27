@@ -26,3 +26,4 @@ Not every choice needs an ADR: feel and tuning live in tunables and play-testing
 | [0016](0016-rolling-timed-arena-and-per-match-level.md) | Rolling 5 minute timed arena and the level chosen per match | Accepted |
 | [0017](0017-smart-respawn.md) | Smart respawn: come back on the base farthest from the enemy | Accepted |
 | [0018](0018-configuration-by-environment-variables.md) | Configuration by environment variables, with defaults and documented `.env.example` files | Accepted |
+| [0019](0019-branching-releases-and-versioning.md) | Branching (development default, squash into main), releases and semantic versioning | Accepted |
