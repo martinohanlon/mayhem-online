@@ -1,0 +1,95 @@
+{
+  "id": "level1",
+  "name": "Level 1",
+  "width": 792,
+  "height": 1200,
+  "platforms": [
+    {
+      "xmin": 464,
+      "xmax": 513,
+      "yflat": 333
+    },
+    {
+      "xmin": 60,
+      "xmax": 127,
+      "yflat": 1045
+    },
+    {
+      "xmin": 428,
+      "xmax": 497,
+      "yflat": 531
+    },
+    {
+      "xmin": 504,
+      "xmax": 568,
+      "yflat": 985
+    },
+    {
+      "xmin": 178,
+      "xmax": 241,
+      "yflat": 875
+    },
+    {
+      "xmin": 8,
+      "xmax": 37,
+      "yflat": 187
+    },
+    {
+      "xmin": 302,
+      "xmax": 351,
+      "yflat": 271
+    },
+    {
+      "xmin": 434,
+      "xmax": 521,
+      "yflat": 835
+    },
+    {
+      "xmin": 499,
+      "xmax": 586,
+      "yflat": 1165
+    },
+    {
+      "xmin": 68,
+      "xmax": 145,
+      "yflat": 1181
+    }
+  ],
+  "edge": {
+    "leftx": 0,
+    "rightx": 791,
+    "topy": 0,
+    "bottomy": 1500,
+    "wrapx": false,
+    "wrapy": false
+  },
+  "warps": [
+    {
+      "from": {
+        "ymax": 160,
+        "xmin": 174,
+        "xmax": 184
+      },
+      "to": {
+        "x": 344,
+        "y": 1052
+      }
+    },
+    {
+      "from": {
+        "ymin": 1053,
+        "xmin": 339,
+        "xmax": 349
+      },
+      "to": {
+        "x": 179,
+        "y": 165
+      }
+    }
+  ],
+  "assets": {
+    "map": "level1/map.png",
+    "minimap": "level1/minimap.png",
+    "collision": "level1/collision.bin"
+  }
+}

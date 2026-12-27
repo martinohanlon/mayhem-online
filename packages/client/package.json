@@ -1,0 +1,9 @@
+{
+  "name": "@mayhem/client",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build" },
+  "dependencies": { "@mayhem/core": "workspace:*", "@mayhem/shared": "workspace:*" },
+  "devDependencies": { "vite": "^5.4.0" }
+}

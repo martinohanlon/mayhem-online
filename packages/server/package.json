@@ -1,0 +1,10 @@
+{
+  "name": "@mayhem/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": { "start": "tsx src/main.ts", "dev": "tsx src/main.ts", "test": "vitest run" },
+  "dependencies": { "@mayhem/core": "workspace:*", "@mayhem/shared": "workspace:*", "ws": "^8.18.0" },
+  "devDependencies": { "vitest": "^2.1.0", "@types/node": "^22.0.0", "@types/ws": "^8.5.0", "tsx": "^4.19.0" }
+}

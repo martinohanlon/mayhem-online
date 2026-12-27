@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to Mayhem Online. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [semantic versioning](https://semver.org/) (in the `0.x` range while the game is in beta; see [ADR 0019](docs/adr/0019-branching-releases-and-versioning.md)). Each release is a squash commit on `main`, tagged `vX.Y.Z`. A release that changes the wire protocol says so, because players with an old page open see "protocol mismatch" until they reload.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-27
+
+The first release: a playable beta in the browser on a desktop or a phone. Wire protocol 8.
+
+### Added
+
+- The game: 2–4 ships under gravity with thrust, shield and fire, fuel and landing bases, bullets, debris and ship-to-ship collisions, pixel-perfect collision, and five powerups. Six levels, including the level 1 warp zone and the wrapping levels 5 and 6.
+- Game types **Lives** and **Time** (kills and deaths, with a scoreboard), wall collision on or off, and smart respawn on the base farthest from the enemy.
+- **Bots** in three difficulties (easy, normal, hard) that obey human input limits.
+- **Local play**: split screen with one view per ship and a shared minimap; keyboard key sets for four players and Xbox gamepads.
+- **Online play**: a server-authoritative 40 Hz game with client prediction, an always-on **arena** (rotating 5 minute games), hosted games with a lobby, seat types (human, bot, any), and join by 4 letter code or invite link. Other ships' sounds are localised by distance.
+- **Phone support**: a portrait layout with on-screen controls.
+- A deterministic core with snapshot and replay and golden determinism logs; a Docker image and the Raspberry Pi deployment behind a Cloudflare Tunnel ([docs/HOSTING.md](docs/HOSTING.md)).
+- Settings as environment variables with defaults, and `.env.example` files ([ADR 0018](docs/adr/0018-configuration-by-environment-variables.md)).
+- Developer options behind `?testing` ([docs/GAME_TESTING.md](docs/GAME_TESTING.md)); `pnpm dev`, `pnpm dev:client` and `pnpm dev:server`.
+
+[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/martinohanlon/mayhem-online/releases/tag/v0.1.0

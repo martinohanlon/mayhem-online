@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+.git
+.github
+*.log
+mayhem.code-workspace
+docs
+**/.env
+**/.env.*
+deploy
+assets-src
