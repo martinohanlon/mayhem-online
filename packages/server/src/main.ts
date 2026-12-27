@@ -1,27 +1,28 @@
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import { SKILL_NAMES, type SkillName } from "@mayhem/core";
 import type { Connection } from "@mayhem/shared";
+import { loadEnvFile, readConfig } from "./config";
 import { worldFactory } from "./assets";
 import { Lobby } from "./lobby";
 
 // Run: pnpm dev:server
-// env: PORT=8787  ASSETS=<assets dir>  STATIC=<built client dir, served over http if it exists>
-//      MAX_ROOMS=100
-//      ARENA_LEVEL=1 (the always-on arena room; 0 = none)
-//      ARENA_SKILL=easy (the arena's bots: easy, normal or hard)
+// Settings come from the environment, or from a .env file in the repository root (copy .env.example): every one has a default, so
+// a .env is only needed to change a value. See config.ts for the list.
 const here = dirname(fileURLToPath(import.meta.url));
-const port = Number(process.env.PORT ?? 8787);
-const assets = process.env.ASSETS ?? join(here, "../../client/public/assets");
-const staticDir = resolve(process.env.STATIC ?? join(here, "../../client/dist"));
+loadEnvFile(join(here, "../../../.env")); // variables already set (Docker, compose, the shell) win over the file
+let cfg: ReturnType<typeof readConfig>;
+try { cfg = readConfig(process.env, here); } catch (e) { console.error(`Bad setting: ${(e as Error).message}`); process.exit(1); }
+const { port, host, assets, staticDir } = cfg;
 
 // ARENA_LEVEL=0 turns the always-on arena off
-const arenaLevel = Number(process.env.ARENA_LEVEL ?? 1);
-const arenaSkill = (SKILL_NAMES as string[]).includes(process.env.ARENA_SKILL ?? "") ? (process.env.ARENA_SKILL as SkillName) : "easy"; // beginners land here, so the arena's bots are easy
-const lobby = new Lobby({ makeWorld: worldFactory(assets), maxRooms: Number(process.env.MAX_ROOMS ?? 100), arena: arenaLevel > 0 ? { level: arenaLevel } : null, botSkill: arenaSkill });
+const lobby = new Lobby({
+  makeWorld: worldFactory(assets), maxRooms: cfg.maxRooms, botSkill: cfg.arenaSkill,
+  arena: cfg.arenaLevel > 0 ? { level: cfg.arenaLevel, minutes: cfg.arenaMinutes, seats: cfg.arenaSeats } : null,
+  rematchAfterTicks: cfg.rematchDelaySeconds * 40,
+});
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
@@ -56,7 +57,7 @@ wss.on("connection", (ws) => {
   // keepalive: a client that stops answering pings (closed laptop, dead network) is dropped so its seat frees up
   let alive = true;
   ws.on("pong", () => { alive = true; });
-  const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, 5000);
+  const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, cfg.heartbeatMs);
   ws.on("close", () => { clearInterval(beat); conn.onClose?.(); });
   ws.on("error", () => ws.close());
   lobby.connect(conn);
@@ -72,4 +73,4 @@ setInterval(() => {
   if (next <= now) next = now + TICK_MS;
 }, 5);
 
-http.listen(port, () => console.log(`Mayhem server on port ${port} (ws and http), assets ${assets}, client ${existsSync(staticDir) ? staticDir : "not built"}`));
+http.listen(port, host, () => console.log(`Mayhem server on ${host}:${port} (ws and http), assets ${assets}, client ${existsSync(staticDir) ? staticDir : "not built"}`));

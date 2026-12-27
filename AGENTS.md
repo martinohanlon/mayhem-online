@@ -15,7 +15,7 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 ## Commands (pnpm workspace)
 
 ```
-pnpm install
+pnpm install        # settings: copy .env.example to .env only to change a value (ports, arena); every one has a default
 pnpm dev            # client and server together (one terminal); play online from the menu in two windows (?lag=100&loss=5 simulates a bad link)
 pnpm dev:client     # just the Vite client at http://localhost:5173
 pnpm dev:server     # just the match server on ws://localhost:8787
@@ -23,7 +23,7 @@ pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core, shared, server and client
 pnpm build
-node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server); tools/e2e-touch.mjs is the phone one (headers say how)
+node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server; the ports are E2E_* in .env); tools/e2e-touch.mjs is the phone one (headers say how)
 pnpm convert-assets # regenerate packages/client/public/assets (level bitmaps from assets-src/, the rest from ../mayhem; needs Python + Pillow)
 pnpm --filter @mayhem/server exec tsx ../../tools/bot-bases.ts   # bot-vs-bot win/death share per start base (measurement)
 ```

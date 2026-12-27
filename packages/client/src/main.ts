@@ -411,7 +411,7 @@ async function main() {
     // dev server (Vite) and game server are different ports; a built client is served by the game server itself
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    netUrl = host.startsWith("ws") ? host : `${scheme}://${host || (dev ? location.hostname + ":8787" : location.host)}`;
+    netUrl = host.startsWith("ws") ? host : `${scheme}://${host || (dev ? location.hostname + ":" + __SERVER_PORT__ : location.host)}`;
     let conn = connectWebSocket(netUrl);
     if (lag || jitter || loss) {
       const half = () => ({ delayMs: lag / 2, jitterMs: jitter, loss: loss / 100 });

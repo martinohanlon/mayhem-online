@@ -16,7 +16,7 @@ phone / browser ──https──▶ Cloudflare ◀──outbound tunnel── c
 - **Branch:** the Pi follows `development` for now and will move to `main` later (see [Updating](#updating-the-game)).
 - **Public, with no inbound ports open:** the game's port is bound to the Pi itself (`127.0.0.1`) and the tunnel only goes out. Anyone with the address can play: the arena, or games they host (up to 100 at once). The server keeps no data on disk.
 - **One secret:** the tunnel token in `deploy/.env` (git-ignored and left out of the Docker image). Never paste it into chat, a commit or a screenshot. To rotate it, refresh the token on the tunnel in Cloudflare, update `.env` and run `docker compose up -d`.
-- **Settings** go in the `environment:` block of the compose file: `ARENA_LEVEL` (the arena's first map, 1 to 6, or 0 for no arena), `ARENA_SKILL` (the arena's bots: `easy` by default, `normal` or `hard`) and `MAX_ROOMS`. After editing, run `docker compose up -d`.
+- **Settings** go in `deploy/.env` (see [deploy/.env.example](../deploy/.env.example), which lists each one with its default; only `TUNNEL_TOKEN` is required): `GAME_PORT`, `ARENA_LEVEL` (the arena's first map, 1 to 6, or 0 for no arena), `ARENA_SKILL` (the arena's bots: `easy`, `normal` or `hard`), `ARENA_MINUTES`, `ARENA_SEATS`, `MAX_ROOMS`, `REMATCH_DELAY_SECONDS` and `HEARTBEAT_MS`. Keep only the lines you change, then run `docker compose up -d`. If you change `GAME_PORT`, change the tunnel route's service URL to match. A bad value stops the game with a message naming the setting (`docker compose logs mayhem`).
 
 ## Setting it up (again)
 
@@ -47,7 +47,7 @@ You need a Raspberry Pi 4 (2 GB or more), a good 16 GB or larger microSD card, a
    git clone --branch development git@github-mayhem:martinohanlon/mayhem-online.git
    cd mayhem-online/deploy
    cp .env.example .env && chmod 600 .env
-   nano .env                            # TUNNEL_TOKEN=<the token>
+   nano .env                            # TUNNEL_TOKEN=<the token>; every other line is a default you can leave or delete
    GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
    ```
    The first build takes a few minutes on a Pi. `GIT_SHA` is the build id the main menu shows.

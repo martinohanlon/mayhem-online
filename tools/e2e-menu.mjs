@@ -1,33 +1,36 @@
 import { spawn } from "node:child_process";
 
 // Menu and lobby end-to-end test: drives the real client in headless Edge over the DevTools protocol.
-//   pnpm --filter @mayhem/client exec vite --port 5199 &      (client)
-//   PORT=8799 pnpm dev:server &                                (game server)
+//   pnpm --filter @mayhem/client exec vite --port 5199 &      (client; E2E_CLIENT_PORT)
+//   PORT=8799 pnpm dev:server &                                (game server; E2E_SERVER_PORT)
+// The ports have the defaults shown and can be changed in .env (see .env.example).
 //   node tools/e2e-menu.mjs                                    (env: EDGE=<path to msedge.exe or chrome>)
 // The ?testing option is used for the server address; the last checks cover the developer options.
 // It opens each client in its own window (a background tab gets no animation frames) and is muted.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* no .env: the defaults apply (see .env.example) */ }
+const CLIENT_PORT = process.env.E2E_CLIENT_PORT ?? "5199", SERVER_PORT = process.env.E2E_SERVER_PORT ?? "8799", DEBUG_PORT = Number(process.env.E2E_DEBUG_PORT ?? 9333);
 const EDGE = process.env.EDGE ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const PROF = join(tmpdir(), "mayhem-e2e-profile");
-const BASE = "http://localhost:5199/?testing&server=localhost:8799";
+const BASE = `http://localhost:${CLIENT_PORT}/?testing&server=localhost:${SERVER_PORT}`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => { (ok ? pass++ : fail++); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "   " + extra}`); };
 
-const edge = spawn(EDGE, ["--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${PROF}`, "--no-first-run", "--mute-audio", "--window-size=900,700", "about:blank"], { stdio: "ignore" });
-for (let i = 0; i < 40; i++) { try { await fetch("http://127.0.0.1:9333/json/version"); break; } catch { await wait(250); } }
+const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${PROF}`, "--no-first-run", "--mute-audio", "--window-size=900,700", "about:blank"], { stdio: "ignore" });
+for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`); break; } catch { await wait(250); } }
 
 async function tab(url) {
   // each client gets its own window: a background tab gets no animation frames, so its game would not run
-  const ver = await (await fetch("http://127.0.0.1:9333/json/version")).json();
+  const ver = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json();
   const bws = new WebSocket(ver.webSocketDebuggerUrl);
   await new Promise((r) => bws.addEventListener("open", r));
   const targetId = await new Promise((res) => {
     bws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.id === 1) res(d.result.targetId); });
     bws.send(JSON.stringify({ id: 1, method: "Target.createTarget", params: { url, newWindow: true, width: 900, height: 700 } }));
   });
-  const t = (await (await fetch("http://127.0.0.1:9333/json/list")).json()).find((x) => x.id === targetId);
+  const t = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((x) => x.id === targetId);
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r));
   let id = 0; const pending = new Map();
@@ -51,7 +54,7 @@ async function tab(url) {
   const sess = () => ev(`(() => { const s = window.__session; return s ? JSON.stringify({ state: s.state, room: s.room, slot: s.slot, error: s.error, loading: s.loading }) : "null"; })()`);
   await send("Page.enable"); await send("Runtime.enable");
   await wait(1500);
-  return { send, ev, key, hold, type, menu, sess, close: () => fetch(`http://127.0.0.1:9333/json/close/${t.id}`) };
+  return { send, ev, key, hold, type, menu, sess, close: () => fetch(`http://127.0.0.1:${DEBUG_PORT}/json/close/${t.id}`) };
 }
 
 try {
@@ -226,12 +229,12 @@ try {
 
   // --- developer options: ignored without ?testing, and the Tab panel only opens with it ---
   const panelOpen = (t) => t.ev(`!document.getElementById("panel").classList.contains("hidden")`);
-  const plain = await tab("http://localhost:5199/?level=3&players=3&bots=hard");
+  const plain = await tab(`http://localhost:${CLIENT_PORT}/?level=3&players=3&bots=hard`);
   check("without ?testing, ?level and ?players do not skip the menu", (await plain.menu()).includes("MAYHEM ONLINE"), await plain.menu());
   await plain.key("Escape"); await plain.key("Tab");
   check("without ?testing, Tab does not open the tunables panel", !(await panelOpen(plain)));
   await plain.close();
-  const dev = await tab("http://localhost:5199/?testing&level=3&players=3");
+  const dev = await tab(`http://localhost:${CLIENT_PORT}/?testing&level=3&players=3`);
   check("with ?testing, ?level and ?players start a local match", (await dev.menu()) === "(hidden)", await dev.menu());
   await dev.key("Tab");
   check("with ?testing, Tab opens the tunables panel in local play", await panelOpen(dev));

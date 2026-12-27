@@ -22,3 +22,12 @@ Always available in every game:
 Keys always available in local play: **R** restart (also after game over), **P** pause, **T** slow-mo and **`\`** single-step (tap for one tick, hold to run the game while held).
 
 The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) open the game with `?testing`; their headers say how to run them.
+
+## Settings (.env)
+
+Ports and other options are environment variables. Copy [.env.example](../.env.example) to `.env` in the repository root to change one; every setting has a default, so you only keep the lines you change. Variables already set in the shell win over the file.
+
+- **Game server** (`pnpm dev:server`, `pnpm dev`): `PORT` (8787), `HOST`, `ARENA_LEVEL`, `ARENA_SKILL`, `ARENA_MINUTES`, `ARENA_SEATS`, `MAX_ROOMS`, `REMATCH_DELAY_SECONDS`, `HEARTBEAT_MS`, `ASSETS`, `STATIC`. A bad value stops the server with a message naming it.
+- **Client dev server** (`pnpm dev`, `pnpm dev:client`): `CLIENT_PORT` (5173) and `PORT`, the game server the client connects to.
+- **End-to-end scripts:** `E2E_CLIENT_PORT` (5199), `E2E_SERVER_PORT` (8799), `E2E_DEBUG_PORT` (9333; the touch script uses the next one), `EDGE` (the browser's path) and `SHOTS` (a folder for screenshots). Start the server for them with `PORT=<E2E_SERVER_PORT>` so it matches.
+- The Raspberry Pi has its own file, `deploy/.env.example` (see [HOSTING.md](HOSTING.md)).

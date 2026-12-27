@@ -175,6 +175,15 @@ describe("lobby", () => {
     expect(lobby.rooms.get("ARENA")!.settings.skill).toBe("easy");
   });
 
+  it("the arena's match length and seat count are settings, and default to 5 minutes and 4 seats", () => {
+    const def = new Lobby({ makeWorld: worldFromConfig, arena: { level: 1 } }).rooms.get("ARENA")!;
+    expect(def.settings.seats.length).toBe(4);
+    expect(def.world!.tunables.timeLimitTicks).toBe(5 * 60 * 40);
+    const custom = new Lobby({ makeWorld: worldFromConfig, arena: { level: 1, minutes: 2, seats: 3 } }).rooms.get("ARENA")!;
+    expect(custom.settings.seats.length).toBe(3);
+    expect(custom.world!.tunables.timeLimitTicks).toBe(2 * 60 * 40);
+  });
+
   it("the arena is always on: a match is running with bots before anyone arrives, and standing still until someone does", () => {
     const t = setup({ arena: { level: 2 } });
     const arena = t.lobby.rooms.get("ARENA")!;

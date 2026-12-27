@@ -1,6 +1,6 @@
 # Mayhem Online — Initial Design Thoughts
 
-Status: **design history and rationale, brought up to date 2026-12-24.** The stack and architecture are now decided (ADRs 0002 to 0017) and described as built in [ARCHITECTURE.md](ARCHITECTURE.md); the order of work is [BUILD_PLAN.md](BUILD_PLAN.md). Product decisions are in §10, menus and modes in §13, the phone layout in §14. Sections 1 to 9 are the original thinking, kept as written except for status notes marked *Update*.
+Status: **design history and rationale, brought up to date 2026-12-24.** The stack and architecture are now decided (ADRs 0002 to 0018) and described as built in [ARCHITECTURE.md](ARCHITECTURE.md); the order of work is [BUILD_PLAN.md](BUILD_PLAN.md). Product decisions are in §10, menus and modes in §13, the phone layout in §14. Sections 1 to 9 are the original thinking, kept as written except for status notes marked *Update*.
 
 Source material: the existing C++/Allegro 5 code base at `../mayhem` (~5.5k lines, reviewed in full for the simulation parts; menus/intro/input mapping skimmed).
 
