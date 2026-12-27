@@ -10,7 +10,7 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 - **Rulings are recorded** in `docs/adr/` (0008 for the bug rulings) and docs/DESIGN.md Appendix A (bug list B1–B12, quirks Q1–Q8). Check there before "fixing" something that looks odd. Q1 (holding shield blocks thrust) is intentional.
 - **Out of scope for v1:** DCA turrets, commercial release. Non-commercial and OSS only.
 - **Branches and releases** ([ADR 0019](docs/adr/0019-branching-releases-and-versioning.md)): `development` is the default branch and where all work goes (commit history is kept there); `main` is the deployed branch, gets one squash-merge commit per release, and is what the Pi follows. Releases are tagged `vX.Y.Z`; the version lives in the root `package.json` (`X.Y.Z-dev` on `development`); add user-visible changes under `Unreleased` in `CHANGELOG.md` as they land. After a squash merge, merge `main` back into `development` (`-s ours`). CI runs only on a push to `main`, so run `pnpm typecheck`, `pnpm test` and `pnpm build` yourself. If you change the wire protocol, bump `PROTOCOL_VERSION` in `packages/shared/src/protocol.ts` and say so (players with an old page open get "protocol mismatch").
-- Commit only when asked. Commit messages end with the Co-Authored-By line given by the harness. `mayhem.code-workspace` is the user's file, so leave it alone.
+- Commit only when asked. `mayhem.code-workspace` is the user's file, so leave it alone.
 
 ## Commands (pnpm workspace)
 
