@@ -104,7 +104,7 @@ describe("bot difficulty", () => {
         if (!spot && free(x, y) && [0.25, 0.5, 0.75].every((f) => free(s.x + 10 + (x - s.x - 10) * f, s.y + 10 + (y - s.y - 10) * f))) spot = [x, y];
       }
       expect(spot).not.toBeNull();
-      w.powerup.active = true; w.powerup.type = 1; w.powerup.tick = 0; w.powerup.x = spot![0]; w.powerup.y = spot![1];
+      w.powerup.active = true; w.powerup.type = 3; w.powerup.tick = 0; w.powerup.x = spot![0]; w.powerup.y = spot![1];
       let got = false;
       for (let i = 0; i < 149 && !got; i++) { step(w, [0, botInput(w, 1, bot)]); if (s.option) got = true; }
       return got;
