@@ -5,7 +5,7 @@
 #   cp .env.example .env        # then put your tunnel token in .env
 #   docker compose up -d --build
 #
-# Nothing is opened on the router or the Pi's network: the tunnel dials out to Cloudflare, and Cloudflare reaches the
+# No inbound ports are opened: the tunnel dials out to Cloudflare, and Cloudflare reaches the
 # game at http://mayhem:8787 over the private network that compose makes between the two containers.
 services:
   mayhem:

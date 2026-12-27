@@ -76,18 +76,22 @@ async function main() {
   const sfx = new Sfx(A + "sfx/");
   const tunables: Tunables = createTunables();
   const q = new URLSearchParams(location.search);
-  if (q.get("smart") === "0") tunables.smartRespawn = false; // ?smart=0: the original respawn rule (a ship always returns to its own base) in local play
-  let levelIdx = Math.min(levelNames.length, Math.max(1, Number(q.get("level")) || 1)) - 1;
+  // ?testing turns on the developer options below (the Tab panel, ?level= ?players= ?bots= ?spawns= ?smart=0 ?server= and the touch tuning); without it they are ignored
+  const testing = q.has("testing");
+  const tq = (k: string) => (testing ? q.get(k) : null); // a testing-only option
+  if (tq("smart") === "0") tunables.smartRespawn = false; // ?smart=0: the original respawn rule (a ship always returns to its own base) in local play
+  let levelIdx = Math.min(levelNames.length, Math.max(1, Number(tq("level")) || 1)) - 1;
   let lv = await loadLevel(levelIdx);
   const setup: Setup = {
-    count: Math.min(MAX_SHIPS, Math.max(2, Number(q.get("players")) || 2)),
+    count: Math.min(MAX_SHIPS, Math.max(2, Number(tq("players")) || 2)),
     controllers: ["human", "hunter", "hunter", "hunter"] as Controller[], // P1 human, the rest hunter bots
-    spawns: (q.get("spawns") ?? "0,1,2,3").split(",").map(Number),
+    spawns: (tq("spawns") ?? "0,1,2,3").split(",").map(Number),
     level: levelIdx,
-    difficulty: (SKILL_NAMES as string[]).includes(q.get("bots") ?? "") ? (q.get("bots") as SkillName) : ("normal" as SkillName),
+    difficulty: (SKILL_NAMES as string[]).includes(tq("bots") ?? "") ? (tq("bots") as SkillName) : ("normal" as SkillName),
   };
   // behind the main menu runs a demo match: four bots, so the screen shows the full four-player view
-  const demoMode = !(q.has("online") || q.has("level") || q.has("players"));
+  const urlStart = q.has("room") || (testing && (q.has("level") || q.has("players"))); // an invite link, or a ?testing match, skips the menu
+  const demoMode = !urlStart;
   const demoSetup = () => { setup.count = MAX_SHIPS; setup.controllers = ["hunter", "hunter", "hunter", "hunter"]; };
   if (demoMode) demoSetup();
   const makeMasks = (): ShipMasks[] =>
@@ -146,7 +150,7 @@ async function main() {
 
   // --- input ---
   const down = new Set<string>();
-  const state = { paused: false, slow: false, stepOnce: false };
+  const state = { paused: false, slow: false, stepOnce: false, stepHeldSince: 0 }; // stepHeldSince: when the step key went down (0 = not held)
   const bots: Array<BotState | null> = [];
   const resetBots = () => setup.controllers.forEach((c, i) => { bots[i] = c === "human" ? null : createBot(c, setup.difficulty); });
   (window as unknown as { __game?: { world: () => World } }).__game = { world: () => world }; // for tests and the console
@@ -173,33 +177,34 @@ async function main() {
     setup.controllers[i] = order[(order.indexOf(setup.controllers[i]) + 1) % order.length];
     restart();
   };
+  const isStepKey = (e: KeyboardEvent) => e.code === "Backslash" || e.code === "IntlBackslash" || e.key === "\\";
   addEventListener("keydown", (e) => {
     const gameKey = e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter";
     sfx.unlock(); // browsers allow audio only after a user gesture
     if (menu.visible) { if (menu.key(e.code)) e.preventDefault(); return; } // false: a text field is taking the key
     // online: the server runs the match, so the local match controls are off
     if (session && (e.code === "Enter" || e.code === "NumpadEnter") && session.state === "waiting") { if (session.waiting.canStart) session.startNow(); e.preventDefault(); return; }
-    if (session && (["KeyR", "KeyP", "KeyT", "Backslash", "BracketRight", "BracketLeft", "Equal", "NumpadAdd", "Minus", "NumpadSubtract"].includes(e.code) || /^Digit[1-4]$/.test(e.code))) return;
+    if (session && (["KeyR", "KeyP", "KeyT", "Backslash", "IntlBackslash", "BracketRight", "BracketLeft", "Equal", "NumpadAdd", "Minus", "NumpadSubtract"].includes(e.code) || /^Digit[1-4]$/.test(e.code))) return;
     if (e.code === "Escape") { openMenu(); e.preventDefault(); return; }
     if (!session && world.over && world.overTick > 40 && (e.code === "Enter" || e.code === "NumpadEnter")) { restart(); e.preventDefault(); return; }
     if (e.repeat) { if (gameKey) e.preventDefault(); return; }
-    if (e.code === "Tab") { document.getElementById("panel")!.classList.toggle("hidden"); e.preventDefault(); return; }
+    if (e.code === "Tab" && testing && !session) { document.getElementById("panel")!.classList.toggle("hidden"); e.preventDefault(); return; } // the tunables panel: local play with ?testing only
     if (e.code === "KeyR") restart();
-    if (e.code === "BracketRight" || e.code === "BracketLeft") {
+    if (testing && (e.code === "BracketRight" || e.code === "BracketLeft")) { // ?testing: change level
       const d = e.code === "BracketRight" ? 1 : -1;
       setup.level = (setup.level + d + levelNames.length) % levelNames.length; restart();
     }
     if (e.code === "KeyP") { state.paused = !state.paused; sfx.setPaused(state.paused); }
     if (e.code === "F9") { sound.muted = !sound.muted; sfx.applyVolume(); panel?.refresh(); e.preventDefault(); }
     if (e.code === "KeyT") state.slow = !state.slow;
-    if (e.code === "Backslash") { state.paused = true; sfx.setPaused(true); state.stepOnce = true; }
-    if (e.code === "Equal" || e.code === "NumpadAdd") { setup.count = Math.min(MAX_SHIPS, setup.count + 1); restart(); }
-    if (e.code === "Minus" || e.code === "NumpadSubtract") { setup.count = Math.max(2, setup.count - 1); restart(); }
-    if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey) { const i = Number(e.code[5]) - 1; if (i < setup.count) cycleController(i); }
+    if (isStepKey(e)) { state.paused = true; sfx.setPaused(true); state.stepOnce = true; state.stepHeldSince = performance.now(); }
+    if (testing && (e.code === "Equal" || e.code === "NumpadAdd")) { setup.count = Math.min(MAX_SHIPS, setup.count + 1); restart(); }
+    if (testing && (e.code === "Minus" || e.code === "NumpadSubtract")) { setup.count = Math.max(2, setup.count - 1); restart(); }
+    if (testing && /^Digit[1-4]$/.test(e.code) && !e.ctrlKey) { const i = Number(e.code[5]) - 1; if (i < setup.count) cycleController(i); }
     down.add(e.code);
     if (gameKey) e.preventDefault();
   });
-  addEventListener("keyup", (e) => down.delete(e.code));
+  addEventListener("keyup", (e) => { down.delete(e.code); if (isStepKey(e)) state.stepHeldSince = 0; });
   addEventListener("blur", () => down.clear());
   addEventListener("pointerdown", () => sfx.unlock());
   const any = (c: string[]) => c.some((k) => down.has(k));
@@ -246,9 +251,9 @@ async function main() {
     touchUi = createTouchControls(document.getElementById("touch")!, openMenu);
     touchUi.show(true);
     const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
-    if (q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
-    if (q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)
-    if (q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
+    if (testing && q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
+    if (testing && q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)
+    if (testing && q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
     (window as unknown as { __touch?: TouchControls }).__touch = touchUi; // for tests and the console
     // The phone's Back button (or back swipe) is Esc: close or step back in the menu, or open the game menu in a game.
     // A browser only honours history entries that a touch added, so one is added at the next touch after each Back.
@@ -271,7 +276,7 @@ async function main() {
   ];
   const GAME_TYPES = ["Lives", "Time"];
   const cfg = {
-    count: Math.min(MAX_SHIPS, Math.max(2, Number(q.get("players")) || 2)), // local play starts with you against one bot
+    count: Math.min(MAX_SHIPS, Math.max(2, Number(tq("players")) || 2)), // local play starts with you against one bot
     local: ["human", "bot", "bot", "bot"] as SeatType[],
     hosted: ["human", "any", "any", "any"] as SeatType[],
     skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
@@ -300,7 +305,7 @@ async function main() {
     goOnline({ mode: "join", room: codeEntry });
   };
   let copied = false;
-  const inviteLink = () => `${location.origin}${location.pathname}?online&room=${session?.room ?? ""}`;
+  const inviteLink = () => `${location.origin}${location.pathname}?room=${session?.room ?? ""}`;
   const copyLink = () => {
     navigator.clipboard?.writeText(inviteLink()).then(() => { copied = true; menu.render(); setTimeout(() => { copied = false; menu.render(); }, 1500); }, () => {});
   };
@@ -382,26 +387,26 @@ async function main() {
     { kind: "text", label: "P3  B N , M L", hidden: keys },
     { kind: "text", label: "P4  Y U O I 0", hidden: keys },
     { kind: "text", label: "A lone human can use any set.", hidden: keys },
-    { kind: "text", label: "Esc menu - P pause - R restart - Tab dev panel", hidden: keys },
+    { kind: "text", label: `Esc menu - P pause - R restart${testing ? " - Tab dev panel" : ""}`, hidden: keys },
     { kind: "text", label: "Xbox pad: stick or D-pad turns, A or LT thrust," },
     { kind: "text", label: "X or RT fire, B or LB shield, Start menu." },
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
     { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." },
   ] });
-  // a match started from a URL (?level= or ?players=) skips the menu: handy for testing
-  if (q.has("online") || q.has("level") || q.has("players")) { started = true; } else { openMenu(); }
+  // a match started from a URL (an invite link, or ?testing with ?level= or ?players=) skips the menu
+  if (urlStart) { started = true; } else { openMenu(); }
   // --- fixed-timestep loop with render interpolation ---
   const snap = () => world.ships.map((s) => ({ px: s.px, py: s.py }));
   let prev = snap();
   resize();
   let acc = 0, last = performance.now(), ticksThisSec = 0, tps = 0, tpsT = last;
 
-  // --- online play (?online[=host:port] [&lag=ms round trip] [&jitter=ms] [&loss=percent], applied by a local simulator) ---
+  // --- online play ([?lag=ms round trip] [&jitter=ms] [&loss=percent], applied by a local simulator) ---
   const lag = Number(q.get("lag")) || 0, jitter = Number(q.get("jitter")) || 0, loss = Number(q.get("loss")) || 0;
   let netUrl = "";
   let lobbyOpen = false, lobbySig = ""; // the lobby menu is up while a hosted game waits for its host
-  const goOnline = (join: JoinRequest, host = q.get("server") ?? "") => { // ?server=host:port picks the game server for the menu flow too
+  const goOnline = (join: JoinRequest, host = tq("server") ?? "") => { // ?testing&server=host:port picks another game server
     session?.close();
     // dev server (Vite) and game server are different ports; a built client is served by the game server itself
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
@@ -431,16 +436,7 @@ async function main() {
     (window as unknown as { __session?: ClientSession }).__session = undefined;
     lobbyOpen = false; started = false; demoSetup(); restart(); resize(); openMenu();
   };
-  if (q.has("online")) { // ?online[=host:port] [&arena | &room=CODE | &create [&ships= &seats=any,bot,human &level= &skill= &minutes= &lives= &wall=0|1]]
-    const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
-    const seats = (q.get("seats") ?? "").split(",").filter(Boolean) as SeatType[];
-    const n = num("ships") ?? (seats.length + 1);
-    goOnline(q.has("room") ? { mode: "join", room: q.get("room") ?? "" }
-      : q.has("create") ? { mode: "create", settings: {
-          seats: ["human", ...Array.from({ length: Math.max(1, n - 1) }, (_, i) => seats[i] ?? "any")], level: num("level"), skill: (q.get("skill") ?? undefined) as never,
-          minutes: num("minutes"), lives: num("lives"), wallCollision: q.has("wall") ? q.get("wall") !== "0" : undefined } }
-      : { mode: "arena" }, q.get("online") || undefined);
-  }
+  if (q.has("room")) goOnline({ mode: "join", room: q.get("room") ?? "" }); // an invite link: ?room=CODE
   const onlineFrame = (now: number) => {
     const s = session!;
     const before = snap();
@@ -472,12 +468,15 @@ async function main() {
     }
   };
 
+  const STEP_HOLD_MS = 300;
   function frame(now: number) {
     pollPads(now);
     if (session) { onlineFrame(now); requestAnimationFrame(frame); return; }
     let dt = (now - last) / 1000; last = now;
     dt = Math.min(dt, 0.25);
-    if (!state.paused) acc += dt * (state.slow ? 0.25 : 1);
+    // paused: the step key advances one tick per press, and runs the game while it stays held (after STEP_HOLD_MS)
+    const stepRunning = state.stepHeldSince > 0 && now - state.stepHeldSince > STEP_HOLD_MS;
+    if (!state.paused || stepRunning) acc += dt * (state.slow ? 0.25 : 1);
     let n = 0;
     const doTick = () => { prev = snap(); step(world, sampleInputs()); sfx.onTick(world); ticksThisSec++; };
     while (acc >= TICK && n < 8) { doTick(); acc -= TICK; n++; }
@@ -485,7 +484,7 @@ async function main() {
     if (n === 8) acc = 0;
     if (state.stepOnce) { doTick(); state.stepOnce = false; }
     if (now - tpsT >= 1000) { tps = ticksThisSec; ticksThisSec = 0; tpsT = now; }
-    render(state.paused ? 1 : acc / TICK);
+    render(state.paused && !stepRunning ? 1 : acc / TICK);
     requestAnimationFrame(frame);
   }
 

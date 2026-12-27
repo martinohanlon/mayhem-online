@@ -3,14 +3,14 @@ import { spawn } from "node:child_process";
 // Phone layout and touch controls end-to-end test: the real client in headless Edge as a 390x844 phone with touch emulation.
 //   pnpm --filter @mayhem/client exec vite --port 5199 &      (client)
 //   node tools/e2e-touch.mjs                                   (env: EDGE=<path to msedge.exe or chrome>, SHOTS=<dir> to save screenshots)
-// A local one-human game (?players=2&level=1) is used so no game server is needed; the controls work the same online.
+// A local one-human game (?testing&players=2&level=1) is used so no game server is needed; the controls work the same online.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 const EDGE = process.env.EDGE ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const PROF = join(tmpdir(), "mayhem-e2e-touch-profile");
 const PORT = 9334;
-const URL_ = "http://localhost:5199/?touch=1&players=2&level=1&bots=easy";
+const URL_ = "http://localhost:5199/?testing&touch=1&players=2&level=1&bots=easy";
 const W = 390, H = 844;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;

@@ -1,14 +1,16 @@
 # Mayhem Online
 
-A rebuild of **Mayhem 2** (the classic Amiga 2–4 player gravity-flight shooter, later ported to the PC by devpack and extended by Martin O'Hanlon and Lee Taylor) for modern platforms: browser first, then mobile and online play.
+[mayhem-game.net](https://mayhem-game.net)
 
-Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [docs/DESIGN.md](docs/DESIGN.md).
+A rebuild of **Mayhem** (the classic Amiga 2–4 player gravity-flight shooter) as an online game.
 
-**Status: playable prototype.** 2–4 ships (people and/or bots) on all 6 levels, in the browser on a desktop or a phone: local split-screen play, online play against other people (an always-on arena, or a game you host and share by a 4 letter code), and touch controls. Not yet the complete game.
+![Local play 4 player split-screen](docs/images/local-play.png)
+
+**Status: beta.** The game is playable in the browser on a desktop or a phone, locally for 2–4 players or online against other people, and is still being play-tested and tuned.
 
 ## Install and run
 
-You need **Node 20 or newer** (22 is what the Docker image uses) and **pnpm**. If you do not have pnpm: `corepack enable` (ships with Node) or `npm install -g pnpm`.
+You need **Node 20 or newer** and **pnpm**. If you do not have pnpm: `corepack enable` (ships with Node) or `npm install -g pnpm`.
 
 ```sh
 git clone <this repository>
@@ -19,18 +21,18 @@ pnpm install
 ### Play on your own machine
 
 ```sh
-pnpm dev                  # the game, at http://localhost:5173  (local play, split-screen, against bots)
-pnpm dev:server           # also start the game server, on port 8787, for online play
-pnpm dev:all              # or start both together (one terminal; Ctrl+C stops both)
+pnpm dev                  # the game and the game server together (one terminal; Ctrl+C stops both)
+pnpm dev:client           # just the game, at http://localhost:5173  (local play, split-screen, against bots)
+pnpm dev:server           # just the game server, on port 8787, for online play
 ```
 
-Open `http://localhost:5173`. **Local play** needs only `pnpm dev`. **Quick play - online arena**, **Host a game** and **Join a game** need the game server too: the dev client looks for it on the same computer at port 8787.
+Open `http://localhost:5173`. **Local play** needs only the client (`pnpm dev:client`). **Quick play - online arena**, **Host a game** and **Join a game** need the game server too: the dev client looks for it on the same computer at port 8787.
 
-To try online play alone, open the page in two browser windows. To try it from a phone on the same Wi-Fi, run `pnpm dev --host` and open the Network address it prints; the phone reaches the server at the same address on port 8787. Allow Node through the Windows firewall (Private networks) if the phone cannot connect.
+To try it from a phone on the same Wi-Fi, run `pnpm dev --host` and open the Network address it prints; the phone reaches the server at the same address on port 8787. Allow Node through the Windows firewall (Private networks) if the phone cannot connect.
 
 ### Host it for other players
 
-A step-by-step guide for a Raspberry Pi 4 in Docker, reached through a Cloudflare Tunnel at your own domain, is in [docs/HOSTING.md](docs/HOSTING.md). The general version:
+How the live game at mayhem-game.net is hosted (a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel), how to set it up again and how to update it are in [docs/HOSTING.md](docs/HOSTING.md). The general version:
 
 One process serves the built game **and** the online game on one port, so this is all a server needs:
 
@@ -56,16 +58,6 @@ What the server does:
 - **Settings**, as environment variables: `PORT` (default 8787), `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `ARENA_SKILL` (the arena's bots: `easy` by default, or `normal` or `hard`), `MAX_ROOMS` (default 100), `STATIC` (the folder of the built client, if it is somewhere else) and `ASSETS`.
 - **Health check:** `GET /health` answers `ok rooms=<n>`, handy for a monitor or a load balancer.
 
-On the open internet:
-
-- Open or forward the port (8787, or whatever `PORT` is) on the firewall or cloud security group.
-- For `https://` put a reverse proxy in front (Caddy, nginx, Cloudflare and so on) with a certificate. It must pass **WebSocket** upgrades through to the server. The page then connects with `wss://` on its own, because the game finds the server at the same address as the page. Phones and many browsers need `https` for good behaviour, so do this for anything public.
-- The server keeps all state in memory: restarting it ends every game in progress, and nothing is stored on disk.
-
-### Play on a phone
-
-Open the game's address in the phone's browser and choose **Quick play - online arena**. The screen is one view with the controls under it: slide a thumb on the left side to turn, and use **Fire**, **Thrust** and **Shield** on the right (the strip where Fire and Thrust overlap does both; hold Fire to keep shooting). The phone's Back button opens the game menu. Hold the phone upright. (Install-to-home-screen is not built yet.)
-
 ### Tests
 
 ```sh
@@ -74,11 +66,37 @@ pnpm typecheck
 pnpm build
 ```
 
-CI (GitHub Actions) runs these on Linux and Windows, but only when something is pushed to `main`, so run them before a release. The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) drive a real browser; their headers say how to run them.
+CI (GitHub Actions) runs these on Linux and Windows, but only when something is pushed to `main`, so run them before a release. The end-to-end scripts in `tools/` (`e2e-menu.mjs`, `e2e-touch.mjs`) drive a real browser; their headers say how to run them. The developer options for trying the game by hand (`?testing`) are in [docs/GAME_TESTING.md](docs/GAME_TESTING.md).
 
-### Controls
+## Gameplay
 
-2–4 ships, each **human** or a **bot**. The screen is split into **one view per ship, bots included** (as the original): 2 ships = two views side by side, 3–4 = a 2×2 grid, so every player's view is always on screen. A **shared minimap in the centre shows every ship**, and every ship is drawn in every view.
+Two to four ships fly through a maze of rock under gravity and try to shoot each other down. You turn, thrust against gravity, fire, and raise a shield that stops bullets and debris but cannot be held while you thrust. 
+
+Fuel runs down as you fly; land gently on a base to refuel. Crash into rock (when wall collision is on), a bullet, flying debris or another ship and you explode in a shower of debris, then respawn. Ramming another ship destroys you both. 
+
+A dying ship may drop a powerup (a full tank, a slow-draining shield, a back shot, a triple shot or extra thrust) for whoever flies into it. 
+
+There are six levels; each of similar difficuly but with different characteristics.
+
+A game is either **Lives** (each ship has a set number of lives, and the last ship standing wins; if the last ships die together it is a draw) or **Time** (ships always respawn and the winner has the most kills when the clock runs out, with fewer deaths breaking a tie). Every seat is a human or a **bot**, in any mix, and bots come in three difficulties (easy, normal and hard); see [Bots](#bots).
+
+### Local play
+
+Two to four ships on one computer, people and bots in any mix, started from **Local play** in the menu. The screen is split into **one view per ship, bots included**, and a **shared minimap in the centre shows every ship**; every ship is drawn in every view. 
+
+Each person has their own key set or gamepad (see [Controls](#controls)). You choose the players, bot difficulty, level and game type yourself, and you can pause, restart and rematch. Local play is not available on phones.
+
+### Online play
+
+One person per device, each with one view of their own ship and a scoreboard strip across the top (no minimap), on a desktop or a phone. 
+
+**Quick play** joins the **arena**, which is always on: four seats, easy bots in the empty ones, and rotating 5 minute games on a new map each time. 
+
+You can **host a game**, set the seats and rules and share the 4 letter code or invite link, or join a friend's game by code. A leaver is replaced by a bot. Other ships' sounds are localised: quieter with distance and panned left or right.
+
+## Controls
+
+### Keyboard
 
 | Action | P1 | P2 | P3 | P4 |
 |---|---|---|---|---|
@@ -89,17 +107,50 @@ CI (GitHub Actions) runs these on Linux and Windows, but only when something is 
 
 If there is only one human, they can use any of the key sets (so arrows + Space work for P1).
 
-**Xbox (or any standard) controller**, plugged in or paired: press any button once so the browser sees it. Left stick or D-pad turns, **A** or the left trigger thrusts, **X** or the right trigger fires, **B** or the left bumper is the shield, **Start** opens and closes the game menu. In the menus the stick or D-pad moves, **A** chooses and **B** goes back. With several humans, the first pad you connected is for ship 1, the second for ship 2, and so on, alongside the key sets; a lone human can use any pad. Menu sound needs one click or key press first, because browsers do not count a pad button as a tap.
+### Controller
 
-On a phone the on-screen controls replace the keys (see **Play on a phone** above).
+Xbox (or any standard) controller, plugged in or paired. Press any button once so the browser sees it.
 
-Other keys: **1–4** cycle that ship between *human → turret bot → hunter bot*; **+ / −** change the number of ships (2–4); **R** restart (also after game over); **P** pause; **`\`** single-step; **T** slow-mo; **Tab** show/hide the panel. Default: P1 human, the rest hunter bots. URL options: `?players=3`, `?spawns=0,2,4` (spawn platform per ship).
+| Action | In play | In menus |
+|---|---|---|
+| Rotate / move | Left stick or D-pad | Left stick or D-pad |
+| Thrust | A or left trigger | |
+| Fire | X or right trigger | |
+| Shield | B or left bumper | |
+| Choose | | A |
+| Back | | B |
+| Open / close game menu | Start | |
 
-**Bots** (simple, for testing): *hunter* (default) — finds a path through the maze to the nearest enemy (grid pathfinding with ship clearance), flies it, shoots when it can see and aim at you, holds off at close range rather than ramming, shields against incoming shots, and flies home to land and refuel when low. It still crashes sometimes. *turret* — stays put: hovers over its home platform, turns to shoot when it sees you.
+With several humans, the first pad you connected is for ship 1, the second for ship 2, and so on, alongside the key sets; a lone human can use any pad. Menu sound needs one click or key press first, because browsers do not count a pad button as a tap.
 
-The **tunables panel** edits every feel-relevant number live (gravity, friction, thrust, landing window, bullet speed, viewport size, ...) and has *Reset to original* for the C++ values.
+### Touchscreen
 
-## Layout
+On a phone the on-screen controls replace the keys. Hold the phone upright: the screen is one view with the controls under it.
+
+![Online play - touch screen controls](docs/images/touch-screen.png)
+
+| Action | Control |
+|---|---|
+| Rotate | Slide a thumb on the left side |
+| Thrust | **Thrust** button, right side |
+| Fire | **Fire** button, right side (hold to keep shooting) |
+| Shield | **Shield** button, right side |
+| Fire and thrust together | The strip where **Fire** and **Thrust** overlap |
+| Open game menu | The phone's Back button |
+
+## Bots
+
+A bot plays a seat when nobody takes it, in local play, hosted games and the arena. It finds its way through the maze to the nearest enemy (pathfinding that allows for the ship's size), flies there, shoots when it can see and aim at you, and holds off at close range rather than ramming. It shields against incoming shots and debris, flies home to land and refuel when it runs low, and goes for powerups that are close. On the wrapping levels it takes the short way across the edge. It still crashes now and then, as a person would.
+
+A bot may only do what a person could: it cannot press and release thrust or the shield faster than a human can, so it cannot out-fly you with inhuman reflexes. A bot's behaviour depends only on the state of the game, with no randomness, so matches with bots replay exactly.
+
+There are three difficulties, chosen in the menu (the arena uses easy):
+
+- **Easy:** slow to react, shoots seldom and only at short range, aims loosely, shields only some of the time, takes little care near rock, lands fast, refuels late and ignores powerups. It fights and lands sloppily, but travels between fights as well as the others, so it never gets stuck at home.
+- **Normal:** quicker reactions, steadier aim, shields most shots, plans its refuelling and picks up nearby powerups.
+- **Hard:** reacts almost at once, aims true, shoots often at long range, always shields in time, flies carefully, lands gently, plans its way home on fuel and goes further for powerups.
+
+## Structure
 
 ```
 packages/core     Pure, deterministic 40 Hz simulation (no DOM/clock/IO). Unit-tested.
@@ -114,48 +165,21 @@ docs/             ARCHITECTURE, DESIGN, BUILD_PLAN, HOSTING and adr/ (decision r
 
 Converted runtime assets are committed under `packages/client/public/assets`. The original level bitmaps are kept in `assets-src/` (see its README). To regenerate (needs Python + Pillow): `pnpm convert-assets`; the minimaps and sounds still come from the legacy repo (default path `../mayhem`).
 
-## What's in so far
+## Documentation
 
-- Fixed 40 Hz step (the original's 0.025 s time base) with interpolated rendering — frame-rate coupling removed.
-- Ship: rotate, thrust, shield, fuel, landing/bounce, refuel, pixel-perfect terrain collision (per-rotation masks), firing.
-- **Combat:** bullets and debris hit ships (shield blocks and knocks you back), ship↔ship collision kills both, explosions throw 8 pieces of debris, respawn (on the base farthest from the enemy, by path; the first spawn is fixed), lives, last ship standing, **draw** if both die together (B3).
-- Level 1 collision map and platforms; trig from lookup tables (no `Math.sin` at step time).
-- Wrapping rule implemented once for ships/bullets/debris, active only on maps flagged `wrapx` (B4/B5; level 1 doesn't wrap).
-- **Powerups** (5 types: max fuel, slow shield, back shot, triple shot, thrust): a dying ship may drop one after 49 ticks; it stays 150 ticks; whoever touches it holds it for 1500 ticks. Configurable in the panel (all on/off, each type, timings). Type is chosen by a seeded PRNG kept in the world.
-- **All 6 levels**, with the level 1 warp zone (the two gaps at the top and bottom of the maze). Levels 5 and 6 wrap left/right (ships, bullets, debris; the view wraps too). Pick a level with **[** / **]**, the panel, or `?level=N`. Level 6 uses its separate collision bitmap.
-- **Sound** (the original six effects): thrust, shield and refuel loops per ship; shoot, rebound and explosion one-shots. Derived from ship state each tick, so the core stays pure. **F9** mutes; volume is in the panel. Audio starts after your first key press (browser rule).
-- Bugs fixed per docs/DESIGN.md Appendix A: B1 (shield knock-back is a float), B3 (draw), B6 (landing window in degrees), B9 (powerup bounds), B10 (back shot).
-- Simple bots (`packages/core/src/bot.ts`) — deterministic (no randomness; the hunter's path planning is cached in a small per-bot state), so matches are reproducible and testable.
-
-## Not yet done
-
-Better bots, mobile sound handling and install-to-home-screen, more than one public arena, kicking idle players, dropping the duplicate level 4, and a proper release cycle (all in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) or scoped). (DCA turrets are deliberately out of v1.)
-
-## Known uncertainties to check by play-testing
-
-- Ship collision masks are rotated nearest-neighbour about the sprite centre; this may not be pixel-identical to Allegro's rotation.
-- Sprite drawing rotates smoothly with the canvas; the collision mask uses `angle / 8` frames as the original (Q8).
-- Angles are integer degrees multiples of 8 until a landing resets to 0, as in the original.
-
-## Progress log
-
-- **Gamepad, smart respawn, tap-to-turn** — a standard (Xbox) pad plays and drives the menus (one pad per ship, or all pads for a lone human); a ship that respawns picks the base farthest by path from the enemies (first spawn unchanged; ADR 0017, protocol 8; `?smart=0` for the old rule), measured with bot-vs-bot matches (`tools/bot-bases.ts`); on a phone a short tap on the slide pad turns exactly one step (`?tap=`, default 50 ms); the desktop key banner is gone; Time (2 minutes) is the default game type; the level bitmaps are kept in `assets-src/`; `pnpm dev:all` starts client and server together.
-- **Hosted, and a round of play-test fixes** — the game runs on a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel ([docs/HOSTING.md](docs/HOSTING.md): install, updating the game and the Pi). A scoreboard head icon shows person or robot, and a banner says when someone joins or leaves a running match (protocol 7); menu info text is brighter; the main menu shows a build id (version, commit, date); arena bots are easy (`ARENA_SKILL`); fixed thrust doing nothing for a few seconds at the start of a new arena match (the client's clock was set after the level loaded). Work is on the `development` branch; `main` gets releases. CI runs on a push to `main`, on Linux and Windows.
-
-- **Mobile layout and touch controls** — on a phone (or `?touch` on a desktop) one portrait view with the controls under it: a slide pad for turning (with a dead zone), Fire, Thrust, Shield and a Fire + Thrust target, each lighting on its own; holding Fire auto-fires slower than tapping; the phone's Back button works as Esc; Leave game asks Yes or No first. Layout and reasoning: [docs/DESIGN.md](docs/DESIGN.md) section 14.
-
-- **Online menu and arena** — Play online in the menu (join the always-on arena (5 minute matches, a new map every match), host a game, join by code); the host sets the seats (human, bot or any), bot difficulty, level, Lives or Time, and starts the game from a lobby; Esc in an online game opens a menu with Leave; bots no longer crash by tilting over their own pad on take-off.
-- **M3 online** — authoritative 40 Hz server over WebSocket, client prediction with whole-world re-simulation, lag/loss simulator and net overlay, hosted games with a lobby (`&room=CODE`), bots in the seats nobody takes, a person can take an `any` seat mid-match, and a Docker image that serves the client and the game on one port. Try: `pnpm dev:server`, `pnpm dev`, open `/?online&arena` in two windows (`&lag=100&loss=5` simulates a bad link), or `docker build -t mayhem-online . && docker run -p 8787:8787 mayhem-online` and open `http://localhost:8787/?online&arena`.
-- **M2 core hardening** — world snapshot/restore (bit-exact, ~1-2 KB), input log + replay with checkpoint hashes, golden replays checked in Node and in the browser (`/?selftest`), `packages/shared` with the draft network protocol, core compiled without the DOM lib, CI workflow (not yet run).
-- **Spike 1** — repo scaffolded; asset converter; core sim + tests; browser client with tunables panel.
-- **Split-screen** — one view per ship (2–4), shared minimap, any mix of humans and bots.
-- **Hunter bot** — pathfinding through the maze, so the bot moves and chases instead of only hovering. Bots have three difficulties (menu or `?bots=easy|normal|hard`; Hard is the old bot plus planned refuelling and powerup chasing; Easy reacts slowly in fights, shoots little and crashes while fighting and landing, but flies between fights as well as Hard). Bots are limited to human input rates: thrust and shield are held at least 3 ticks (75 ms) on and off, and bursts are planned around that.
-- **Menu and match flow** — data-driven game menu (`menu.ts`: players, per-player controller, level, lives, wall collision, sound), Esc opens it in a match, game-over panel with lives left and a wins tally, Enter/R rematch. The dev panel moved to Tab.
-- **Levels** — all 6 levels and the level 1 warp zone; wrapping view for levels 5–6; per-level tests (every platform is a safe spawn).
-- **Sound** — original effects via Web Audio, mute and volume; loops ride through gaps under 6 ticks (panel: loop hold) so bots that flick their thrust do not make the sound stutter. The original's refuel pitch rise never actually worked; it is off by default (panel: refuel pitch step).
-- **Powerups** — drop, pickup, five effects, HUD icon, panel config, tests; B9 and B10 fixed. Bots ignore them for now.
-- **Combat** — debris, bullet/debris hits with shields, ship↔ship collision, lives/game over/draw, 2-ship client, simple turret/hunter bots.
+| Document | What it covers |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system works now: the simulation, bots, netcode, client, testing and extension checklists |
+| [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | The milestones, what is done and what is next |
+| [docs/DESIGN.md](docs/DESIGN.md) | Design history and rationale, the original's bugs and quirks (Appendix A), menus and touch controls |
+| [docs/GAME_TESTING.md](docs/GAME_TESTING.md) | The `?testing` developer options: the tunables panel, URL options, extra keys and the end-to-end scripts |
+| [docs/HOSTING.md](docs/HOSTING.md) | How the live game is hosted (a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel), setting it up again and updating it |
+| [docs/adr/](docs/adr/README.md) | Decision records for choices that are hard to reverse |
+| [AGENTS.md](AGENTS.md) | Guide for AI agents working on the project: conventions, commands and rules |
+| [assets-src/README.md](assets-src/README.md) | The original level bitmaps |
 
 ## Contributing / credits
 
 Original Amiga game; PC port by [Anthony Prieur (devpack)](https://github.com/devpack); Mayhem 2 by [Martin O'Hanlon](https://github.com/martinohanlon) and Lee Taylor; Allegro 5 migration by [Jonas Karlsson](https://github.com/karjonas). New BSD licence in the original code base. Non-commercial project.
+
+Legacy C++/Allegro source: <https://github.com/martinohanlon/mayhem>. Original design thinking: [docs/DESIGN.md](docs/DESIGN.md).

@@ -1,6 +1,6 @@
 # AGENTS.md — guide for AI agents working on Mayhem Online
 
-Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player gravity-flight shooter (the legacy C++/Allegro 5 code is in the sibling repo `../mayhem`). Goal: browser first, then mobile and online play. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the system works now, [docs/DESIGN.md](docs/DESIGN.md) for history and decisions and [README.md](README.md) for status and controls. Update the README progress log as work lands.
+Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player gravity-flight shooter (the legacy C++/Allegro 5 code is in the sibling repo `../mayhem`). Goal: browser first, then mobile and online play. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the system works now, [docs/DESIGN.md](docs/DESIGN.md) for history and decisions and [README.md](README.md) for status and controls. Update the status in docs/BUILD_PLAN.md as work lands.
 
 ## How we work
 
@@ -16,9 +16,9 @@ Mayhem Online is a modern rebuild of **Mayhem 2**, an Amiga-origin 2–4 player 
 
 ```
 pnpm install
-pnpm dev            # Vite client at http://localhost:5173
-pnpm dev:all        # client and server together (one terminal)
-pnpm dev:server         # match server on ws://localhost:8787; then open /?online in two windows (&lag=100&loss=5 simulates a bad link)
+pnpm dev            # client and server together (one terminal); play online from the menu in two windows (?lag=100&loss=5 simulates a bad link)
+pnpm dev:client     # just the Vite client at http://localhost:5173
+pnpm dev:server     # just the match server on ws://localhost:8787
 pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core, shared, server and client
@@ -62,7 +62,7 @@ Run test, typecheck and build before reporting a change as done. Stop only dev s
 ## Client conventions
 
 - One view per ship (bots included): 2 ships side by side, 3–4 in a 2×2 grid, with a shared minimap in the centre. Players always see every ship.
-- Keysets: P1 `Z X C V G`; P2 arrows + Space; P3 `B N , M L`; P4 `Y U O I 0`. Other keys: `1`–`4` cycle controllers, `+`/`-` players, `R` restart, `P` pause, `T` slow-mo, `\` single-step, `Tab` panel. Don't reuse a key that clashes with a keyset.
+- Keysets: P1 `Z X C V G`; P2 arrows + Space; P3 `B N , M L`; P4 `Y U O I 0`. Other keys: `R` restart, `P` pause, `T` slow-mo, `\` single-step. Only with `?testing` in the URL (local play): `1`–`4` cycle controllers, `+`/`-` players, `[`/`]` level, `Tab` panel. Don't reuse a key that clashes with a keyset.
 - Mobile is portrait and single player; local multiplayer is web only (Local play is hidden on a phone). On a phone (`pointer: coarse` or `?touch`) there is one view, a control band and no minimap. The scoreboard shows a person or robot head per ship.
 
 ## Status and next steps

@@ -4,12 +4,13 @@ import { spawn } from "node:child_process";
 //   pnpm --filter @mayhem/client exec vite --port 5199 &      (client)
 //   PORT=8799 pnpm dev:server &                                (game server)
 //   node tools/e2e-menu.mjs                                    (env: EDGE=<path to msedge.exe or chrome>)
+// The ?testing option is used for the server address; the last checks cover the developer options.
 // It opens each client in its own window (a background tab gets no animation frames) and is muted.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const EDGE = process.env.EDGE ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const PROF = join(tmpdir(), "mayhem-e2e-profile");
-const BASE = "http://localhost:5199/?server=localhost:8799";
+const BASE = "http://localhost:5199/?testing&server=localhost:8799";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => { (ok ? pass++ : fail++); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "   " + extra}`); };
@@ -222,6 +223,19 @@ try {
   await l.key("ArrowDown"); await l.key("Enter"); // Yes, leave
   check("Yes returns to the main menu", (await l.menu()).includes("MAYHEM ONLINE"));
   await l.close();
+
+  // --- developer options: ignored without ?testing, and the Tab panel only opens with it ---
+  const panelOpen = (t) => t.ev(`!document.getElementById("panel").classList.contains("hidden")`);
+  const plain = await tab("http://localhost:5199/?level=3&players=3&bots=hard");
+  check("without ?testing, ?level and ?players do not skip the menu", (await plain.menu()).includes("MAYHEM ONLINE"), await plain.menu());
+  await plain.key("Escape"); await plain.key("Tab");
+  check("without ?testing, Tab does not open the tunables panel", !(await panelOpen(plain)));
+  await plain.close();
+  const dev = await tab("http://localhost:5199/?testing&level=3&players=3");
+  check("with ?testing, ?level and ?players start a local match", (await dev.menu()) === "(hidden)", await dev.menu());
+  await dev.key("Tab");
+  check("with ?testing, Tab opens the tunables panel in local play", await panelOpen(dev));
+  await dev.close();
 } catch (e) {
   fail++; console.log("EXCEPTION", e);
 }

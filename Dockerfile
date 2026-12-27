@@ -1,6 +1,6 @@
 # One container serves the built client and the game server (websockets) on one port.
 #   docker build -t mayhem-online .
-#   docker run --rm -p 8787:8787 mayhem-online      then open http://localhost:8787/?online
+#   docker run --rm -p 8787:8787 mayhem-online      then open http://localhost:8787/
 FROM node:22-alpine
 RUN corepack enable
 WORKDIR /app
