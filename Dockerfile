@@ -13,6 +13,7 @@ RUN pnpm install --frozen-lockfile && pnpm build
 ENV PORT=8787 NODE_ENV=production
 EXPOSE 8787
 USER node
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://localhost:${PORT}/health || exit 1
+# 127.0.0.1, not localhost: the server listens on IPv4 (HOST=0.0.0.0) and busybox wget tries localhost's IPv6 address (::1) first, which is refused
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
 WORKDIR /app/packages/server
 CMD ["npx", "tsx", "src/main.ts"]

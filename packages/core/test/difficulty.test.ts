@@ -159,6 +159,17 @@ describe("bot difficulty", () => {
     }
   });
 
+  it("a bot taking off from level 6 base 4, which has a low ceiling, climbs slowly enough not to hit it", () => {
+    for (const skill of SKILL_NAMES) {
+      const w = loadWorld(4, [0, 1, 2, 3], 6); const bots = [0, 1, 2, 3].map(() => createBot("hunter", skill));
+      for (let i = 0; i < 150; i++) {
+        step(w, bots.map((b, k) => botInput(w, k, b)));
+        expect(w.ships[3].explode, skill + " exploded at tick " + i).toBe(false); // it used to coast up into the rock above the pad at tick ~54, every life
+        for (const s of w.ships) s.lives = 1000;
+      }
+    }
+  });
+
   it("is deterministic for every skill", () => {
     for (const skill of SKILL_NAMES) {
       const run = () => {

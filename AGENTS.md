@@ -26,6 +26,7 @@ pnpm build
 node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server; the ports are E2E_* in .env); tools/e2e-touch.mjs is the phone one (headers say how)
 pnpm convert-assets # regenerate packages/client/public/assets (level bitmaps from assets-src/, the rest from ../mayhem; needs Python + Pillow)
 pnpm --filter @mayhem/server exec tsx ../../tools/bot-bases.ts   # bot-vs-bot win/death share per start base (measurement)
+pnpm --filter @mayhem/server exec tsx ../../tools/check-level.ts  # level rules check (docs/LEVEL_DESIGN.md); warnings only, never a gate
 ```
 
 Run test, typecheck and build before reporting a change as done. Stop only dev servers you started.

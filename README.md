@@ -174,6 +174,7 @@ Converted runtime assets are committed under `packages/client/public/assets`. Th
 | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | The milestones, what is done and what is next |
 | [docs/DESIGN.md](docs/DESIGN.md) | Design history and rationale, the original's bugs and quirks (Appendix A), menus and touch controls |
 | [docs/GAME_TESTING.md](docs/GAME_TESTING.md) | The `?testing` developer options: the tunables panel, URL options, extra keys and the end-to-end scripts |
+| [docs/LEVEL_DESIGN.md](docs/LEVEL_DESIGN.md) | Rules for making a new level and `tools/check-level.ts`, the advisory level checker |
 | [docs/HOSTING.md](docs/HOSTING.md) | How the live game is hosted (a Raspberry Pi 4 in Docker behind a Cloudflare Tunnel), setting it up again and updating it |
 | [docs/adr/](docs/adr/README.md) | Decision records for choices that are hard to reverse |
 | [AGENTS.md](AGENTS.md) | Guide for AI agents working on the project: conventions, commands and rules |

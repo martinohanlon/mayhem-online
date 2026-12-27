@@ -87,6 +87,12 @@ function pressed(st: BotState, key: "thrust" | "shield", want: boolean, tick: nu
 const wrapped = (l: LevelData, x: number) => (l.edge.wrapx ? ((x % l.width) + l.width) % l.width : x);
 /** shortest signed horizontal distance d (the long way round is never shorter on a wrapping level) */
 const dxw = (l: LevelData, d: number) => (l.edge.wrapx ? ((((d + l.width / 2) % l.width) + l.width) % l.width) - l.width / 2 : d);
+/** px of free space straight above the ship's top edge, over its width, up to `max` (the ship is 32 px wide, drawn from x,y) */
+function headroom(l: LevelData, s: Ship, max: number): number {
+  for (let d = 1; d <= max; d++) for (let dx = 2; dx <= 30; dx += 4) if (solidAt(l, Math.round(s.x) + dx, Math.round(s.y) - d)) return d;
+  return max;
+}
+
 /** rock at (x,y); off the top or bottom (and off the sides of a non-wrapping level) counts as rock */
 function solidAt(l: LevelData, x: number, y: number): boolean {
   x = wrapped(l, x);
@@ -176,6 +182,8 @@ function wallRepulsion(l: LevelData, cx: number, cy: number): { x: number; y: nu
 
 const HOVER_HEIGHT = 50;
 const LIFTOFF_CLEAR = 28; // px above the pad before a bot may tilt, aim or shoot (tilted over a pad it falls back and crashes)
+const LIFTOFF_SPEED = 1.2; // px/tick: how fast a bot climbs off a pad, unless rock above the pad needs it to go slower
+const CEILING_MARGIN = 4; // px kept between the ship and a ceiling when a liftoff runs out of speed
 // Humans crash while fighting and landing, not while flying a corridor. Low skill is sloppiness in fights; travelling
 // between fights keeps at least this much care, reaction and speed discipline, so a bot can always leave its base.
 const TRAVEL_CARE = 1, TRAVEL_REACTION = 1, TRAVEL_CRUISE = 1.9; // = the hard bot, which flies every level cleanly
@@ -256,9 +264,9 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   // taking off: stay upright and keep climbing until clear of the pad. A tilted ship that sinks 1 px back onto its pad
   // crashes, so no turning toward the enemy, no shooting, and no 'do not thrust at a ship' veto until it is well up.
   if (s.landed && !needFuel) state.liftoff = true;
+  let liftH = Infinity; // height above the pad while lifting off
   if (state.liftoff) {
-    let h = Infinity;
-    for (const p of w.level.platforms) if (s.x >= p.xmin - 9 && s.x <= p.xmax - 23) h = Math.min(h, p.yflat - 29 - s.y >= -3 ? p.yflat - 29 - s.y : h);
+    const h = liftH = (() => { let m = Infinity; for (const p of w.level.platforms) if (s.x >= p.xmin - 9 && s.x <= p.xmax - 23) m = Math.min(m, p.yflat - 29 - s.y >= -3 ? p.yflat - 29 - s.y : m); return m; })();
     if (h >= LIFTOFF_CLEAR || h === Infinity || s.fuel <= 0 || needFuel) state.liftoff = false;
   }
   const lift = state.liftoff;
@@ -361,7 +369,15 @@ function decide(w: World, me: number, state: BotState, skill: BotSkill): number 
   const vyBurn = s.vy + hold * k * (t.gravity - s.thrustMax * cosDeg(s.angle));
   const wantThrust = !forbid && (Math.abs(vyBurn - dvy) < Math.abs(vyCoast - dvy));
   const takeoff = s.landed && !needFuel && s.fuel > 0;
-  if (pressed(state, "thrust", lift ? s.vy > -1.2 : takeoff || wantThrust, w.tick, hold, forbid)) input |= Input.THRUST;
+  // A low ceiling over a base (level 6, base 4) cannot take the usual climb: the ship coasts on after thrust stops and hits the rock.
+  // Climb only as fast as the ship can stop in the room left, after the climb still to do to clear the pad.
+  let climb = LIFTOFF_SPEED;
+  if (lift) {
+    const g = k * t.gravity; // the pull per tick
+    const room = headroom(w.level, s, 80) - Math.max(0, LIFTOFF_CLEAR - liftH) - CEILING_MARGIN;
+    climb = Math.min(LIFTOFF_SPEED, Math.max(0.35, Math.sqrt(2 * g * Math.max(0, room))));
+  }
+  if (pressed(state, "thrust", lift ? s.vy > -climb : takeoff || wantThrust, w.tick, hold, forbid)) input |= Input.THRUST;
   return input;
 }
 

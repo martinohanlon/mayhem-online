@@ -4,6 +4,11 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Fixed
+
+- Bots on level 6 crashed into the rock above base 4 every time they took off from it: they climbed fast and coasted into the low ceiling. They now climb only as fast as the room above allows. (Bots on that base can still crash a little later, while flying out of the cave to the left.)
+- The Docker container reported "unhealthy" although the game was working: the healthcheck now calls `127.0.0.1` instead of `localhost`, because the server listens on IPv4 and `wget` in the Alpine image tried IPv6 first.
+
 ## [0.1.0] - 2026-12-27
 
 The first release: a playable beta in the browser on a desktop or a phone. Wire protocol 8.
