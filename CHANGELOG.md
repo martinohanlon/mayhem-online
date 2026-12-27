@@ -7,6 +7,7 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 ### Changed
 
 - The game-over panel lists the players in finishing order, winner first (numbered 1., 2., ...), instead of by player number.
+- On a phone the on-screen messages say "Back" where they said "Esc" (the connection error and disconnected messages and the game-over panel).
 
 ### Fixed
 
