@@ -41,15 +41,26 @@ describe("powerup drop and pickup", () => {
     expect(w.powerup.active).toBe(false);
   });
 
-  it("a live ship that touches it holds it; max fuel refills; it then expires", () => {
+  it("max fuel refills at once and is not held (no icon, no countdown, a held powerup is kept)", () => {
     const w = dropScene();
     step(w, [0, 0]);
     w.powerup.type = PU.MAX_FUEL;
     place(w, 1, 560, 725); w.ships[1].fuel = 100;
+    w.ships[1].option = PU.TRIPLE_SHOT; w.ships[1].optionTicks = 500;
     step(w, [0, 0]);
     expect(w.powerup.active).toBe(false);
-    expect(w.ships[1].option).toBe(PU.MAX_FUEL);
     expect(w.ships[1].fuel).toBe(w.tunables.maxFuel);
+    expect(w.ships[1].option).toBe(PU.TRIPLE_SHOT);
+  });
+
+  it("a live ship that touches a held powerup holds it, and it then expires", () => {
+    const w = dropScene();
+    step(w, [0, 0]);
+    w.powerup.type = PU.BACK_SHOT;
+    place(w, 1, 560, 725);
+    step(w, [0, 0]);
+    expect(w.powerup.active).toBe(false);
+    expect(w.ships[1].option).toBe(PU.BACK_SHOT);
     w.ships[1].optionTicks = 2;
     for (let i = 0; i < 4; i++) step(w, [0, Input.SHIELD]);
     expect(w.ships[1].option).toBe(PU.NONE);

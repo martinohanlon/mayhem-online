@@ -74,8 +74,8 @@ export function powerupStep(w: World): void {
     }
     if (!s.explode && p.active &&
         Math.abs(s.x + 16 - (p.x + 6)) <= 19 && Math.abs(s.y + 16 - (p.y + 6)) <= 20) {
-      s.option = p.type; s.optionTicks = t.powerupHeldTicks;
-      if (p.type === PU.MAX_FUEL) s.fuel = t.maxFuel;
+      if (p.type === PU.MAX_FUEL) s.fuel = t.maxFuel; // instant: nothing to hold, so no icon or countdown, and a held powerup is kept
+      else { s.option = p.type; s.optionTicks = t.powerupHeldTicks; }
       p.active = false; p.tick = 0;
     }
   }

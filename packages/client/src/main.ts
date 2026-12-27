@@ -237,6 +237,7 @@ async function main() {
 
   // --- game menu (data-driven; see menu.ts). The flow and its tables are DESIGN §13.2 ---
   const menu = new Menu(document.getElementById("menu")!);
+  const backKey = touchMode ? "Back" : "Esc"; // a phone has no Esc key; its Back button does the same
   let started = false; // a game is on screen (local or online): Esc then opens the game menu instead of the main menu
   const resume = () => { menu.hide(); state.paused = false; sfx.setPaused(false); };
   const openMenu = () => {
@@ -586,12 +587,12 @@ async function main() {
   function drawStatus() {
     const s = session!;
     const lines: string[] = [];
-    if (s.error) lines.push(`Could not play: ${s.error}`, "Esc: back to the menu");
+    if (s.error) lines.push(`Could not play: ${s.error}`, `${backKey}: back to the menu`);
     else if (s.state === "connecting") lines.push(`Connecting to ${netUrl} ...`);
     else if (s.state === "preparing") lines.push("Loading level ...");
     else if (s.state === "syncing") lines.push("Measuring connection ...");
     else if (s.state === "waiting") lines.push(s.room === "ARENA" ? "Joining the arena ..." : "Waiting in the lobby ...");
-    else lines.push("Disconnected. Esc: back to the menu.");
+    else lines.push(`Disconnected. ${backKey}: back to the menu.`);
     ctx.fillStyle = "#8cf"; ctx.font = "10px monospace"; ctx.textAlign = "center";
     lines.forEach((l, i) => ctx.fillText(l, layout.W / 2, layout.H / 2 - (lines.length * 7) + i * 14));
     ctx.textAlign = "left";
@@ -688,12 +689,19 @@ async function main() {
     ctx.fillStyle = col; ctx.font = "bold 26px monospace";
     ctx.fillText(world.winner < 0 ? "DRAW" : `PLAYER ${world.winner + 1} WINS`, layout.W / 2, py + 40);
     ctx.fillStyle = "#ddd"; ctx.font = "13px monospace";
-    ctx.fillText(session ? "Next match starts shortly" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
+    ctx.fillText(session ? "Next match starts shortly" : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
     ctx.font = "bold 14px monospace";
-    world.ships.forEach((s, i) => {
+    // finishing order: the winner first, then the rest on the match score (a timed game: kills, then fewer deaths; a lives game: lives left, then kills)
+    const order = world.ships.map((_, i) => i).sort((a, b) => {
+      if (a === world.winner || b === world.winner) return a === world.winner ? -1 : 1;
+      const x = world.ships[a], y = world.ships[b];
+      return (timed ? y.kills - x.kills || x.deaths - y.deaths : Math.max(0, y.lives) - Math.max(0, x.lives) || y.kills - x.kills) || a - b;
+    });
+    order.forEach((i, row) => {
+      const s = world.ships[i];
       ctx.fillStyle = SHIP_COLORS[i];
       const score = timed ? `kills ${s.kills}  deaths ${s.deaths}` : `lives ${Math.max(0, s.lives)}  kills ${s.kills}`;
-      ctx.fillText(`P${i + 1}${session?.bots[i] ? " (bot)" : ""}  ${score}  wins ${wins[i]}`, layout.W / 2, py + 94 + i * 20);
+      ctx.fillText(`${row + 1}. P${i + 1}${session?.bots[i] ? " (bot)" : ""}  ${score}  wins ${wins[i]}`, layout.W / 2, py + 94 + row * 20);
     });
     ctx.textAlign = "left";
   }
