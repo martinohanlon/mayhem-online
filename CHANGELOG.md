@@ -4,6 +4,12 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
+### Fixed
+
+- Opening an invite link (`/?room=CODE`) failed with "ReferenceError: Cannot access `notice` before initialization" instead of joining the room. The join and leave banner state is now set up before the link is followed.
+
 ## [0.2.0] - 2026-12-27
 
 A new level 4, a redrawn level 5, and fixes for the bots, the fuel powerup, the explosion sound and the Docker healthcheck. Wire protocol 8 (unchanged).
@@ -44,6 +50,7 @@ The first release: a playable beta in the browser on a desktop or a phone. Wire 
 - Settings as environment variables with defaults, and `.env.example` files ([ADR 0018](docs/adr/0018-configuration-by-environment-variables.md)).
 - Developer options behind `?testing` ([docs/GAME_TESTING.md](docs/GAME_TESTING.md)); `pnpm dev`, `pnpm dev:client` and `pnpm dev:server`.
 
-[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/martinohanlon/mayhem-online/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/martinohanlon/mayhem-online/releases/tag/v0.1.0
