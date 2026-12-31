@@ -13,7 +13,7 @@ A rebuild of **Mayhem** (the classic Amiga 2–4 player gravity-flight shooter) 
 You need **Node 20 or newer** and **pnpm**. If you do not have pnpm: `corepack enable` (ships with Node) or `npm install -g pnpm`.
 
 ```sh
-git clone <this repository>
+git clone https://github.com/martinohanlon/mayhem-online
 cd mayhem-online
 pnpm install
 ```

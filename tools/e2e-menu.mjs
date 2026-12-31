@@ -234,6 +234,10 @@ try {
   await plain.key("Escape"); await plain.key("Tab");
   check("without ?testing, Tab does not open the tunables panel", !(await panelOpen(plain)));
   await plain.close();
+  // an invite link (?room=CODE) goes online while the page starts up (0.2.1: it threw a ReferenceError)
+  const inv = await tab(`${BASE}&room=ZZZZ`);
+  check("an invite link ?room=CODE starts an online session", (await inv.sess()) !== "null", await inv.sess());
+  await inv.close();
   const dev = await tab(`http://localhost:${CLIENT_PORT}/?testing&level=3&players=3`);
   check("with ?testing, ?level and ?players start a local match", (await dev.menu()) === "(hidden)", await dev.menu());
   await dev.key("Tab");

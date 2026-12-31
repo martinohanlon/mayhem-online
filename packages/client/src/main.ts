@@ -406,6 +406,8 @@ async function main() {
   // --- online play ([?lag=ms round trip] [&jitter=ms] [&loss=percent], applied by a local simulator) ---
   const lag = Number(q.get("lag")) || 0, jitter = Number(q.get("jitter")) || 0, loss = Number(q.get("loss")) || 0;
   let netUrl = "";
+  // declared before goOnline runs (an invite link calls it during setup)
+  let notice: { text: string; slot: number; until: number } | null = null;
   let lobbyOpen = false, lobbySig = ""; // the lobby menu is up while a hosted game waits for its host
   const goOnline = (join: JoinRequest, host = tq("server") ?? "") => { // ?testing&server=host:port picks another game server
     session?.close();
@@ -602,7 +604,6 @@ async function main() {
    * The scoreboard. A lives game shows lives left per ship; a timed game shows kills and deaths and the time left.
    * Online: one strip across the top of your view. Local: the middle column, clock above the minimap, scores below it.
    */
-  let notice: { text: string; slot: number; until: number } | null = null;
   function drawNotice(x: number, y: number, w: number, h: number) {
     if (!notice || performance.now() > notice.until) return;
     ctx.fillStyle = "#000"; ctx.fillRect(x, y, w, h);
