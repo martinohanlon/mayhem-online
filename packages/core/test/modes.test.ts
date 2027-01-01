@@ -65,6 +65,22 @@ describe("match modes (as the original)", () => {
     expect(hit(false)).toBe(false);
   });
 
+  it("a finished match holds still: nobody moves or fires, the clock and overTick keep counting", () => {
+    const w = loadWorld(2);
+    const a = w.ships[0];
+    a.landed = false; a.vx = 2; a.vy = -1;
+    w.ships[1].lives = 0; explodeShip(w.ships[1]);
+    run(w, after(w));
+    expect(w.over).toBe(true);
+    const x = a.px, y = a.py, tick = w.tick, over = w.overTick;
+    for (let i = 0; i < 30; i++) step(w, [Input.THRUST | Input.FIRE, Input.THRUST]);
+    expect(a.px).toBe(x); expect(a.py).toBe(y);
+    expect(a.thrust).toBe(0);
+    expect(a.bullets.every((b) => b.free)).toBe(true);
+    expect(w.tick).toBe(tick + 30); expect(w.overTick).toBe(over + 30);
+    expect(w.ships[1].out).toBe(true);
+  });
+
   it("explodeShip counts one death per explosion", () => {
     const w = loadWorld(2);
     explodeShip(w.ships[0]); explodeShip(w.ships[0]);

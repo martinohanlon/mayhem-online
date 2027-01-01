@@ -16,6 +16,8 @@ export interface TouchControls {
   layout(width: number, height: number): void;
   show(on: boolean): void;
   readonly state: TouchState;
+  /** true = layout() leaves the pad's dead zone alone (the ?dead= override) instead of matching it to the gap */
+  keepDeadZone: boolean;
 }
 
 export function createTouchControls(host: HTMLElement, onPause: () => void): TouchControls {
@@ -67,15 +69,19 @@ export function createTouchControls(host: HTMLElement, onPause: () => void): Tou
   // the browser must not scroll, zoom or select while a thumb is on the controls
   for (const t of ["touchstart", "touchmove"]) host.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
-  return {
+  const GAP = 8, BAND_PAD = 8; // px: the gap between any two buttons, and the band's padding (keep in step with --gap in index.html)
+  const controls: TouchControls = {
     state,
+    keepDeadZone: false,
     bits: () => state.bits(performance.now()),
     show: (on) => host.classList.toggle("hidden", !on),
     layout: (width, height) => {
       band.style.width = width + "px"; band.style.height = height + "px";
-      // the pad's two buttons stop at the dead zone, so the gap between them is the gap where the ship does not turn
-      pad.style.setProperty("--half", String(((1 - state.tuning.deadZone) / 2) * 100) + "%");
+      // the pad's two buttons are as wide as they can be with the same small gap as every other pair of buttons, and that
+      // gap is the dead zone (the pad is 38% of the band's inner width), so what is drawn is what the thumb gets
+      if (!controls.keepDeadZone) state.tuning.deadZone = Math.min(0.3, Math.max(0.03, GAP / (0.38 * (width - 2 * BAND_PAD))));
       pause.style.right = `calc((100vw - ${width}px) / 2 + 6px)`;
     },
   };
+  return controls;
 }

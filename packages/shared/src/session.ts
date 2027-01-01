@@ -45,10 +45,14 @@ export class ClientSession {
   /** ticks the prediction is ahead of the newest snapshot */
   get ahead(): number { return this.predictor ? this.predictor.world.tick - Math.max(0, this.predictor.snapshotTick) : 0; }
   snapshots = 0;
+  /** the clock's reading when the newest snapshot came in (-1 before the first) */
+  lastSnapshotAt = -1;
   /** room code (share it so others can join) */
   room = "";
   /** which ships are bots in the current match */
   bots: boolean[] = [];
+  /** ticks a finished match waits for the next one (from the server's start message; 0 if it did not say) */
+  rematchTicks = 0;
   /** another person took ship `slot` over from a bot (`joined`), or left and a bot has it again */
   onPresence?: (slot: number, joined: boolean) => void;
   /** the seat types of this room, and the last `wait` news: who is here, who is host, and whether the host may start */
@@ -89,6 +93,7 @@ export class ClientSession {
     if (packetType(d) === Packet.Snapshot && this.predictor && !this.loading) {
       this.predictor.applySnapshot(decodeSnapshotFrame(d));
       this.snapshots++;
+      this.lastSnapshotAt = this.o.clock();
     }
   }
 
@@ -112,7 +117,7 @@ export class ClientSession {
           const w = this.o.makeWorld(m.config);
           if (this.predictor) this.predictor.reset(w); else this.predictor = new Predictor(w, this.slot);
           this.state = "playing"; this.loading = false;
-          this.bots = m.bots; this.startTick = m.tick;
+          this.bots = m.bots; this.startTick = m.tick; this.rematchTicks = m.rematchTicks ?? 0;
           // the message was sent at server tick m.tick, about rtt/2 before `arrived`: treat it as a clock sample. (Taken at the end of a level
           // load it put the client a second or more behind the server, so its inputs arrived too late to count until the pings had slowly corrected it.)
           this.K = null; this.sample(arrived, m.tick);

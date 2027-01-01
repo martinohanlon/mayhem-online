@@ -8,7 +8,7 @@ import type { MatchConfig, SkillName } from "@mayhem/core";
 //   * snapshot frames: binary, server -> client, ~20 Hz (full world snapshot from @mayhem/core's encodeWorld)
 // All multi-byte numbers are little-endian.
 
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /**
  * Who may play a seat: `human` is reserved for a person (the game cannot start until one has taken it), `bot` is always a
@@ -48,7 +48,7 @@ export function normalizeSettings(s: Partial<GameSettings> | undefined, levels =
     level: int(s?.level, 0, levels, 0),
     lives: int(s?.lives, 0, 19, 10),
     minutes: TIMED_MINUTES.includes(s?.minutes as number) ? (s!.minutes as number) : 0,
-    wallCollision: s?.wallCollision !== false,
+    wallCollision: s?.wallCollision === true, // Hardcore "Crash!"; the default, and the arena, is Off (bounce)
   };
 }
 
@@ -79,7 +79,7 @@ export type ControlMessage =
    * server -> client: you are in the match. `tick` is the server's current tick (0 for a new match; later when you take
    * over a bot's seat mid-match). `bots[i]` says whether ship i is a bot.
    */
-  | { type: "start"; config: MatchConfig; tick: number; bots: boolean[] }
+  | { type: "start"; config: MatchConfig; tick: number; bots: boolean[]; /** ticks the finished match waits before the next one starts (for the countdown); absent from older servers */ rematchTicks?: number }
   /** server -> client (in a running match): someone took a ship over from a bot, or left and a bot took it back; `bots` is the new list */
   | { type: "who"; bots: boolean[] }
   /** clocks: the client sends t (its own ms), the server answers with the same t and its current tick */

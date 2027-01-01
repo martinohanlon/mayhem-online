@@ -54,7 +54,7 @@ docker run -d --restart unless-stopped -p 8787:8787 mayhem-online
 What the server does:
 
 - **The arena.** One always-on game called ARENA: 4 seats, open to anyone, a 5 minute match on a different map each time, then a new match after 5 seconds. A seat nobody has is played by an **easy** bot (beginners land here), and a person who joins takes over a bot's seat; everyone else sees a short "Player 3 joined" banner on the scoreboard (and "left, a bot takes over" when someone goes). If all 4 seats hold people, the next player is told "arena full" and goes back to the menu; they can **Host a game** instead.
-- **Hosted games.** Anyone can host a game from the menu and share the 4 letter code (or the invite link in the lobby). These are separate from the arena; the server allows up to 100 at once.
+- **Hosted games.** Anyone can host a game from the menu and share the 4 letter code (or the lobby's Copy invite link button). These are separate from the arena; the server allows up to 100 at once.
 - **Settings**, as environment variables or a `.env` file in the repository root (copy [.env.example](.env.example); every setting has a default, so a `.env` is only needed to change one): `PORT` (8787), `HOST`, `ARENA_LEVEL` (the arena's first map, 1 to 6; `0` turns the arena off), `ARENA_SKILL` (the arena's bots: `easy`, `normal` or `hard`), `ARENA_MINUTES`, `ARENA_SEATS`, `MAX_ROOMS`, `REMATCH_DELAY_SECONDS`, `HEARTBEAT_MS`, `STATIC` and `ASSETS`. In Docker, pass them with `-e`. The Raspberry Pi's settings are in [deploy/.env.example](deploy/.env.example).
 - **Health check:** `GET /health` answers `ok rooms=<n>`, handy for a monitor or a load balancer.
 
@@ -72,7 +72,7 @@ CI (GitHub Actions) runs these on Linux and Windows, but only when something is 
 
 Two to four ships fly through a maze of rock under gravity and try to shoot each other down. You turn, thrust against gravity, fire, and raise a shield that stops bullets and debris but cannot be held while you thrust. 
 
-Fuel runs down as you fly; land gently on a base to refuel. Crash into rock (when wall collision is on), a bullet, flying debris or another ship and you explode in a shower of debris, then respawn. Ramming another ship destroys you both. 
+Fuel runs down as you fly; land gently on a base to refuel. Crash into rock (in Hardcore Crash! mode; otherwise you bounce off and lose shield), a bullet, flying debris or another ship and you explode in a shower of debris, then respawn. Ramming another ship destroys you both. 
 
 A dying ship may drop a powerup (a full tank, a slow-draining shield, a back shot, a triple shot or extra thrust) for whoever flies into it. 
 

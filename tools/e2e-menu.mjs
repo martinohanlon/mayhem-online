@@ -90,7 +90,7 @@ try {
   check("online play menu: Host a game / Join a game", m.includes("ONLINE PLAY") && m.includes("Host a game") && m.includes("Join a game"), m);
   await h.key("Enter"); // Host a game
   m = await h.menu();
-  check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Wall collision"].every((x) => m.includes(x)), m);
+  check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Hardcore"].every((x) => m.includes(x)), m);
   check("game type is Time by default: Time row (2 minutes), no Lives row", /Game type\s+.*Time/.test(m) && /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
   // Players=2 default. Player 2 is the 3rd selectable row (after Open the lobby, Players): set it to Human
   await h.key("ArrowDown"); await h.key("ArrowDown"); await h.key("ArrowRight");
@@ -108,10 +108,10 @@ try {
   await h.key("Enter"); // Open the lobby
   await wait(1800);
   m = await h.menu();
-  check("lobby shows the code and 1/2", /Code\s+[A-Z]{4}/.test(m) && m.includes("Waiting for players 1/2"), m);
+  check("lobby shows the code and 1/2", /Code\s+[A-Z]{4}/.test(m) && /Waiting for players\s+1\/2/.test(m), m);
   check("lobby says start needs the human seat", m.includes("Start once every human seat is filled") && !m.includes("Start game"), m);
   const code = /Code\s+([A-Z]{4})/.exec(m)[1];
-  check("lobby shows the invite link and copy button", m.includes("room=" + code) && m.includes("Copy invite link"), m);
+  check("lobby has the copy invite link button and no URL text", m.includes("Copy invite link") && !m.includes("room="), m);
 
   // --- guest joins by typing the code in the Join screen ---
   const g = await tab(BASE);
@@ -129,9 +129,9 @@ try {
   await g.key("Enter");
   await wait(2500);
   m = await g.menu();
-  check("guest lands in the lobby, sees 2/2 and waits for the host", m.includes("LOBBY") && m.includes("Waiting for players 2/2") && m.includes("Waiting for the host to start"), m);
+  check("guest lands in the lobby, sees 2/2 and waits for the host", m.includes("LOBBY") && /Waiting for players\s+2\/2/.test(m) && m.includes("Waiting for the host to start"), m);
   m = await h.menu();
-  check("host lobby now offers Start game", m.includes("Waiting for players 2/2") && m.includes("Start game"), m);
+  check("host lobby now offers Start game", /Waiting for players\s+2\/2/.test(m) && m.includes("Start game"), m);
   await h.key("Enter"); // cursor was homed onto Start game
   await wait(3000);
   const hs = JSON.parse(await h.sess()), gs = JSON.parse(await g.sess());
@@ -158,12 +158,12 @@ try {
   check("Esc closes it again", (await g.menu()) === "(hidden)");
   await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game
   m = await g.menu();
-  check("Leave game asks first: No, keep playing / Yes, leave", m.includes("LEAVE THE GAME?") && m.includes("No, keep playing") && m.includes("Yes, leave"), m);
+  check("Leave game asks first: Yes, leave / No, keep playing", m.includes("LEAVE THE GAME?") && m.includes("No, keep playing") && m.includes("Yes, leave"), m);
   await g.key("Escape");
   check("Esc on the question goes back to the game menu", (await g.menu()).includes("GAME MENU"));
-  await g.key("ArrowDown"); await g.key("Enter"); await g.key("Enter"); // Leave game, then No (the first row)
+  await g.key("ArrowDown"); await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game, then No (the second row)
   check("No keeps you in the game", (await g.menu()) === "(hidden)" && JSON.parse(await g.sess()).state === "playing");
-  await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game, then Yes
+  await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); await g.key("Enter"); // Leave game, then Yes (the first row)
   m = await g.menu();
   check("Yes goes to the main menu", m.includes("MAYHEM ONLINE"), m);
 
@@ -223,7 +223,7 @@ try {
   check("Esc in a local game opens the game menu", m.includes("GAME MENU") && m.includes("Local game"), m);
   await l.key("ArrowDown"); await l.key("Enter"); // Leave game
   check("Leave game asks first in a local game too", (await l.menu()).includes("LEAVE THE GAME?"));
-  await l.key("ArrowDown"); await l.key("Enter"); // Yes, leave
+  await l.key("Enter"); // Yes, leave (the first row)
   check("Yes returns to the main menu", (await l.menu()).includes("MAYHEM ONLINE"));
   await l.close();
 

@@ -3,7 +3,7 @@ import {
   createTunables, createWorld, decodeBaseMask, parseLevel, step, SKILL_NAMES, SkillName,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
-import { ClientSession, JoinRequest, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
+import { ClientSession, JoinRequest, NetMeter, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
 import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
 import { TouchControls, createTouchControls } from "./touch";
@@ -252,7 +252,7 @@ async function main() {
     touchUi = createTouchControls(document.getElementById("touch")!, openMenu);
     touchUi.show(true);
     const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
-    if (testing && q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
+    if (testing && q.has("dead")) { t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone)); touchUi.keepDeadZone = true; }
     if (testing && q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)
     if (testing && q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
     (window as unknown as { __touch?: TouchControls }).__touch = touchUi; // for tests and the console
@@ -280,7 +280,7 @@ async function main() {
     count: Math.min(MAX_SHIPS, Math.max(2, Number(tq("players")) || 2)), // local play starts with you against one bot
     local: ["human", "bot", "bot", "bot"] as SeatType[],
     hosted: ["human", "any", "any", "any"] as SeatType[],
-    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
+    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: false /* Hardcore: Off (bounce) is the default; Crash! = wall collision on */,
   };
   const seatTypes = () => (startMode === "local" ? cfg.local : cfg.hosted);
   const seatOptions = () => (startMode === "local" ? LOCAL_TYPES : HOST_TYPES);
@@ -306,6 +306,8 @@ async function main() {
     goOnline({ mode: "join", room: codeEntry });
   };
   let copied = false;
+  const netMeter = new NetMeter(); // the signal bars on the game screen
+  let showPing = false; // Settings > Ping: the online connection line at the foot of the screen (off by default)
   const inviteLink = () => `${location.origin}${location.pathname}?room=${session?.room ?? ""}`;
   const copyLink = () => {
     navigator.clipboard?.writeText(inviteLink()).then(() => { copied = true; menu.render(); setTimeout(() => { copied = false; menu.render(); }, 1500); }, () => {});
@@ -336,16 +338,16 @@ async function main() {
     { kind: "choice", label: "Game type", options: () => GAME_TYPES, get: () => cfg.game, set: (i) => { cfg.game = i; } },
     { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => cfg.lives, set: (i) => { cfg.lives = i; }, hidden: () => cfg.game !== 0 },
     { kind: "choice", label: "Time", options: () => TIMED_MINUTES.map((m) => `${m} minutes`), get: () => cfg.time, set: (i) => { cfg.time = i; }, hidden: () => cfg.game !== 1 },
-    { kind: "choice", label: "Wall collision", options: () => ["off - bounce", "on - crash"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
+    { kind: "choice", label: "Hardcore", options: () => ["Off", "Crash!"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
   ] });
   menu.addScreen({ id: "join", title: "JOIN A GAME", entries: [
+    { kind: "text", label: () => codeNote || "Ask the host for the 4 letter code." },
     { kind: "input", label: "Game code", get: () => codeEntry, set: (v) => { codeEntry = v; codeNote = ""; }, max: 4, submit: joinByCode },
     { kind: "action", label: "Join", run: joinByCode },
-    { kind: "text", label: () => codeNote || "Ask the host for the 4 letter code." },
   ] });
   menu.addScreen({ id: "lobby", title: "LOBBY", entries: [
-    { kind: "text", label: () => `Code  ${session?.room ?? ""}` },
-    { kind: "text", label: () => `Waiting for players ${session?.waiting.have ?? 0}/${session?.waiting.need ?? 0}` },
+    { kind: "text", label: "Code", value: () => session?.room ?? "" },
+    { kind: "text", label: "Waiting for players", value: () => `${session?.waiting.have ?? 0}/${session?.waiting.need ?? 0}` },
     ...[0, 1, 2, 3].map((i): import("./menu").Entry => ({
       kind: "text", hidden: () => i >= (session?.waiting.seats.length ?? 0), label: () => {
         const w = session!.waiting;
@@ -356,25 +358,25 @@ async function main() {
     { kind: "text", label: () => (session && session.slot === session.waiting.host ? "Start once every human seat is filled" : "Waiting for the host to start"),
       hidden: () => !!session && session.slot === session.waiting.host && session.waiting.canStart },
     { kind: "action", label: "Start game", run: () => session?.startNow(), hidden: () => !session || session.slot !== session.waiting.host || !session.waiting.canStart },
-    { kind: "text", label: () => inviteLink() },
     { kind: "action", label: () => (copied ? "Copied!" : "Copy invite link"), run: copyLink },
     { kind: "action", label: "Leave", run: () => leaveOnline() },
   ] });
   menu.addScreen({ id: "gamemenu", title: "GAME MENU", entries: [
-    { kind: "action", label: "Resume", run: resume },
     { kind: "text", label: () => (session?.room && session.room !== "ARENA" ? `Game ${session.room}` : session ? "The arena" : "Local game"), },
+    { kind: "action", label: "Resume", run: resume },
     { kind: "screen", label: "Leave game", screen: "confirmleave" },
     { kind: "screen", label: "Settings", screen: "settings" },
   ] });
-  // leaving ends your match, so it asks first; No is the first row, so Enter by accident keeps you playing, and Esc / Back returns to the game menu
+  // leaving ends your match, so it asks first; Yes, leave is the first row (you chose Leave game on purpose, so Enter confirms it), and Esc / Back returns to the game menu
   menu.addScreen({ id: "confirmleave", title: "LEAVE THE GAME?", entries: [
-    { kind: "action", label: "No, keep playing", run: resume },
     { kind: "action", label: "Yes, leave", run: () => (session ? leaveOnline() : leaveLocal()) },
+    { kind: "action", label: "No, keep playing", run: resume },
   ] });
   menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
     { kind: "choice", label: "Volume", options: () => Array.from({ length: 11 }, (_, i) => String(i * 10) + "%"), get: () => Math.round(sound.volume * 10),
       set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },
+    { kind: "choice", label: "Ping", options: () => ["Off", "On"], get: () => (showPing ? 1 : 0), set: (i) => { showPing = i === 1; } },
     { kind: "screen", label: "Controls", screen: "controls" },
   ] });
   const keys = () => touchMode;
@@ -394,6 +396,7 @@ async function main() {
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
     { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." },
+    { kind: "action", label: "github.com/martinohanlon/mayhem-online", run: () => { window.open("https://github.com/martinohanlon/mayhem-online", "_blank", "noopener"); } },
   ] });
   // a match started from a URL (an invite link, or ?testing with ?level= or ?players=) skips the menu
   if (urlStart) { started = true; } else { openMenu(); }
@@ -542,7 +545,7 @@ async function main() {
         }
       } else {
         const im = shipImgs[i];
-        const img = s.shield && s.shieldForce > 0 ? im.shield : s.thrust > 0 ? (s.thrustMax > 0.4 ? im.thrust2 : im.thrust) : im.normal;
+        const img = (s.shield || s.wallTouch || s.wallFlash > 0) && s.shieldForce > 0 ? im.shield : s.thrust > 0 ? (s.thrustMax > 0.4 ? im.thrust2 : im.thrust) : im.normal;
         ctx.save();
         ctx.translate(dx + SHIP / 2, dy + SHIP / 2);
         ctx.rotate((s.angle * Math.PI) / 180);
@@ -556,13 +559,14 @@ async function main() {
       ctx.fillStyle = "#222"; ctx.fillRect(6, y, 70, 5);
       ctx.fillStyle = col; ctx.fillRect(6, y, (70 * v) / max, 5);
     };
-    bar(6, me.fuel, world.tunables.maxFuel, "#4c4"); bar(13, me.shieldForce, world.tunables.maxShield, "#48f");
+    bar(6, me.fuel, world.tunables.maxFuel, "#4c4"); bar(13, me.shieldForce, world.tunables.maxShield, me.wallFlash > 0 && me.wallFlash % 4 < 2 ? "#f33" : "#48f");
     ctx.fillStyle = SHIP_COLORS[shipIdx]; ctx.font = "8px monospace";
     if (me.option) { // held powerup: icon + time left
       ctx.drawImage(puImgs[me.option - 1], 6, 36);
       ctx.fillStyle = "#222"; ctx.fillRect(22, 40, 54, 4);
       ctx.fillStyle = "#ccc"; ctx.fillRect(22, 40, (54 * me.optionTicks) / world.tunables.powerupHeldTicks, 4);
     }
+    if (session && session.state === "playing" && shipIdx === session.slot) drawSignal(r.w - 22, 6);
     ctx.restore();
 
     // border in the player's colour
@@ -671,7 +675,7 @@ async function main() {
     ctx.fillStyle = "#ccc"; ctx.font = "10px monospace";
     if (session) {
       const p = session.predictor!;
-      ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
+      if (showPing) ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
     } else if (!touchMode && (!document.getElementById("panel")!.classList.contains("hidden") || state.paused)) { // dev info: with the Tab panel open, or paused
       const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
       ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);
@@ -680,6 +684,21 @@ async function main() {
   }
 
   /** The end-of-match panel: big and centred, in the winner's colour. */
+  /** Three signal bars at (x, y), only when the connection is not good: amber for slow, flashing red for bad, crossed for lost. */
+  function drawSignal(x: number, y: number) {
+    const s = session!, now = performance.now();
+    const q = netMeter.update({ rtt: s.rtt, jitter: s.jitter, ahead: s.ahead, sinceSnapshotMs: s.lastSnapshotAt < 0 ? 0 : now - s.lastSnapshotAt }, now);
+    if (q === 0) return;
+    if (q === 2 && Math.floor(now / 500) % 2 === 1) return; // flashes
+    const lit = q === 1 ? 2 : 1, col = q === 1 ? "#fb3" : "#f44";
+    ctx.fillStyle = "#0008"; ctx.fillRect(x - 3, y - 3, 22, 18);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < lit && q !== 3 ? col : "#555";
+      ctx.fillRect(x + i * 6, y + 10 - (i + 1) * 3, 4, (i + 1) * 3 + 2);
+    }
+    if (q === 3) { ctx.strokeStyle = "#f44"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 1, y + 1); ctx.lineTo(x + 17, y + 12); ctx.moveTo(x + 17, y + 1); ctx.lineTo(x - 1, y + 12); ctx.stroke(); }
+  }
+
   function drawGameOver() {
     const n = world.ships.length, timed = world.tunables.timeLimitTicks > 0;
     const pw = Math.min(layout.W - 16, 340), ph = 112 + n * 20, px = Math.round((layout.W - pw) / 2), py = Math.round((layout.H - ph) / 2);
@@ -690,7 +709,7 @@ async function main() {
     ctx.fillStyle = col; ctx.font = "bold 26px monospace";
     ctx.fillText(world.winner < 0 ? "DRAW" : `PLAYER ${world.winner + 1} WINS`, layout.W / 2, py + 40);
     ctx.fillStyle = "#ddd"; ctx.font = "13px monospace";
-    ctx.fillText(session ? "Next match starts shortly" : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
+    ctx.fillText(session ? (session.rematchTicks > 0 ? `Next match in ${Math.max(1, Math.ceil((session.rematchTicks - world.overTick) / 40))}` : "Next match starts shortly") : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
     ctx.font = "bold 14px monospace";
     // finishing order: the winner first, then the rest on the match score (a timed game: kills, then fewer deaths; a lives game: lives left, then kills)
     const order = world.ships.map((_, i) => i).sort((a, b) => {

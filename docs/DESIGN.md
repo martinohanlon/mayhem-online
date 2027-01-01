@@ -312,7 +312,7 @@ This section is the source of truth for what the player sees and how a match is 
 
 A first-to-N Kills mode was considered and left out for now (decided 2026-12-23).
 
-Every ship keeps **kills** and **deaths** in every mode. Wall collision stays an on/off setting (default on).
+Every ship keeps **kills** and **deaths** in every mode. Wall collision is the **Hardcore** setting: Off (bounce, the default) or Crash! (a wall kills, as the original). The arena is Hardcore Off.
 
 **Scoreboard** (revised 2026-12-23 after play-testing): Lives mode shows lives left per ship; Time mode shows kills and deaths per ship and the time left. Each ship shows a **head icon in its colour, a person or a robot**, instead of "P1", so you can see who is a bot (built 2026-12-23). When a person joins a running match (taking a bot's ship) or leaves (a bot takes over) the scoreboard is replaced for a few seconds by a banner in that ship's colour: "Player 3 joined", "Player 3 left, a bot takes over". **Online** (one view, phone-sized): one strip across the top of your view, your own ship marked, and no minimap. **Local** (split screen): in the middle column, the clock above the minimap and the scores below it, so it is never hidden under a player's view. Ship colours as in the rest of the game. Text is large enough to read at the default size; the match-end panel is large, centred and in the winner's colour.
 
@@ -358,13 +358,13 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 | Bot difficulty | easy, normal, hard | |
 | Level | 1 to 6, or random | |
 | Game type | lives or time | with its own option: Lives (0 to 19), or Time (2, 5 or 10 minutes; 2 is the default) |
-| Wall collision | on (default) or off | |
+| Hardcore | Off (default: walls bounce and cost shield, ADR 0020) or Crash! (a wall kills) | |
 
 **Lobby** (hosted games)
 
 | Part | What it shows or does |
 |---|---|
-| Code | the room code, XXXX, with the invite link and a copy button |
+| Code | the room code, XXXX, and a Copy invite link button (the link itself is not shown) |
 | Waiting for players | how many of the seats have a person: 1/X |
 | Start | host only: the host chooses when to start; seats nobody took are played by bots. There is no automatic start |
 
@@ -385,7 +385,7 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 3. **Kill credit:** a kill is a ship destroyed by another ship's bullet. A wall crash, debris, ramming and hitting yourself count as a death and give nobody a kill. Built in 3.9.
 4. **Player types:** Human = a person on this device (local) or a seat reserved for a person (online); Bot; Any = open, a person may take it before the host starts, otherwise a bot plays it. Local play offers only human and bot. (3.10)
 5. **Joining a hosted game that has started:** allowed only into seats set to `any`; `bot` and `human` seats stay as they are. (3.10)
-6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. Leave game asks "Leave the game?" with No, keep playing (the first row) and Yes, leave. (3.12)
+6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. Leave game asks "Leave the game?" with Yes, leave (the first row, so Enter confirms) and No, keep playing. (3.12)
 7. **Random level:** in a hosted game the server picks when the game starts and the lobby shows it; in local play it is picked at start. (3.12)
 8. **Mobile:** Quick play is the phone's way in and Local play is hidden on phones, as ADR 0006 says. (M4)
 
@@ -441,7 +441,7 @@ Zoomed in on the control band (Martin's sketch, tidied):
 
 | Control | Rule |
 |---|---|
-| Slide pad | Position of the finger decides the state. Left of the dead zone = rotate left, right of it = rotate right, inside it = nothing. The dead zone is about 20% of the pad width, centred. The finger is captured on touch-down, so sliding past the edge of the pad stays at left or right. Starts as an absolute pad (the centre is always the centre); a relative pad whose centre is where the thumb lands is an alternative to try if absolute feels cramped |
+| Slide pad | Position of the finger decides the state. Left of the dead zone = rotate left, right of it = rotate right, inside it = nothing. The dead zone is the small gap between the two arrows, the same 8 px gap as between every other pair of buttons (about 8% of the pad on a phone; it was 20% until 2027-01-01, when the arrows were made bigger), centred. The finger is captured on touch-down, so sliding past the edge of the pad stays at left or right. Starts as an absolute pad (the centre is always the centre); a relative pad whose centre is where the thumb lands is an alternative to try if absolute feels cramped |
 | Thrust | Held while touched |
 | Shield | Held while touched. Shield stops thrust and fire in the sim already (Q1 and Q3), so a thumb rolling from Thrust onto Shield behaves as expected |
 | Fire | A touch fires once at once; keeping it held then **auto-fires** at a slower rate than a person can tap by hand, so tapping faster beats holding. Starting values: first shot on touch-down, then one shot every 10 ticks (4 a second); a quick tapper can manage about 6 to 8 a second |

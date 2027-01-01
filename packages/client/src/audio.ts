@@ -185,7 +185,7 @@ export class Sfx {
     for (let i = 0; i < w.ships.length; i++) {
       const s = w.ships[i], l = this.loops[i];
       this.setLoop(l.thrust, "thrust", s.thrust > 0, i);
-      this.setLoop(l.shield, "shield", s.shield && s.shieldForce > 0, i);
+      this.setLoop(l.shield, "shield", (s.shield || s.wallTouch) && s.shieldForce > 0, i);
       this.setLoop(l.refuel, "refuel", s.refueling, i);
       if (s.rebound) this.once("rebound", i);
       if (this.listener === null) {

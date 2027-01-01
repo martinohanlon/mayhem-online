@@ -106,6 +106,22 @@ describe("room", () => {
     expect(emptied).toBe(1);
   });
 
+  it("a finished match holds still on the server and on the clients, and the start message carries the rematch delay", () => {
+    const g = makeGame(2, link(0));
+    g.run(1000);
+    const w = g.room.world!;
+    for (const s of w.ships) { s.landed = false; s.vx = 2; s.vy = -1; }
+    w.over = true; w.winner = 0; w.overTick = 0;
+    g.run(100); // a few ticks for the freeze to show in a snapshot, well inside the 200 tick rematch delay
+    const at = w.ships.map((s) => [s.px, s.py]);
+    g.run(400);
+    expect(g.room.matches).toBe(1);
+    expect(w.ships.map((s) => [s.px, s.py])).toEqual(at);
+    const cw = g.clients[0].world!;
+    expect(cw.ships.map((s) => [s.px, s.py])).toEqual(at);
+    expect(g.clients[0].rematchTicks).toBe(200);
+  });
+
   it("restarts a finished match after the rematch delay", () => {
     const g = makeGame(2, link(0));
     g.run(1000);

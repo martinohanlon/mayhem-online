@@ -4,6 +4,26 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+Hardcore mode (walls that bounce and cost shield instead of killing), a finished match that holds still with a countdown to the next, a connection-quality icon and a menu tidy-up. **Wire protocol 9** (snapshots carry two new ship fields; a missing Hardcore setting now means Off, and the start message can carry the rematch delay): players with an older page open get "protocol mismatch" until they reload.
+
+### Added
+
+- A small signal-bars icon in the top-right of your own view online when the connection is not good: amber (two bars) for slow, flashing red (one bar) for bad, crossed when no snapshot has arrived for 1.5 s. It is hidden when the connection is fine, and only clears after a second of better readings. Thresholds are in `NET_QUALITY` (`shared/src/netquality.ts`).
+- The Credits screen links to the GitHub repository (opens in a new tab).
+
+### Changed
+
+- A finished match now holds still: ships stop, shots disappear and nobody respawns (the last explosion plays out), instead of the ships flying on. Online, the game-over panel counts down to the next match ("Next match in 5"); the server sends the delay in an optional `rematchTicks` on the start message.
+- The online connection line at the foot of the screen (ping, jitter, ahead, fix) is now off by default; turn it on in Settings > Ping.
+- The phone menus no longer say "Tap to choose", and the lobby no longer shows the invite URL (the Copy invite link button stays). Menus: things you can do (actions, choices, screens, the code field) are outlined buttons with a gap between them; information (the lobby's code, player count and seats, the help text) is plain, dimmer text with no box. The lobby's Code and player count show as a label with the value in yellow on the right.
+- "Leave the game?" now has Yes, leave as the first and default row (No, keep playing is second), so leaving takes one Enter after choosing Leave game.
+- Phone controls: the left and right arrows are bigger, and the gap between any two buttons is now the same small gap (the arrows, the pad and the cluster, and Thrust and Shield). The pad's dead zone is that gap, so it is narrower than before.
+- **Hardcore setting:** "Wall collision" is now "Hardcore" with two options, Off (the default: walls bounce) and Crash! (a wall destroys the ship, as the original). Off is also the default for hosted games and the arena is Hardcore Off.
+- Bounce mode (Hardcore Off) works properly ([ADR 0020](docs/adr/0020-bounce-mode-walls.md)): a ship is never inside a wall, it bounces off and slides along and down walls, and turning beside a wall no longer turns it into the wall. Crash! mode is unchanged.
+- In Hardcore Off a crash costs shield: a hit takes shield at once, more the harder the hit, and the ship's shield flashes and the shield bar flashes red; while the ship touches a wall its shield is on and drains at the normal rate; a ship whose shield runs out against a wall explodes, as does a ship with no fuel that touches a wall. Tunables: `wallShield`, `wallShieldPerSpeed`, `wallFlashTicks`, `wallRestitution`.
+
 ## [0.2.1] - 2026-12-31
 
 ### Fixed
@@ -50,7 +70,8 @@ The first release: a playable beta in the browser on a desktop or a phone. Wire 
 - Settings as environment variables with defaults, and `.env.example` files ([ADR 0018](docs/adr/0018-configuration-by-environment-variables.md)).
 - Developer options behind `?testing` ([docs/GAME_TESTING.md](docs/GAME_TESTING.md)); `pnpm dev`, `pnpm dev:client` and `pnpm dev:server`.
 
-[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/martinohanlon/mayhem-online/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/martinohanlon/mayhem-online/releases/tag/v0.1.0

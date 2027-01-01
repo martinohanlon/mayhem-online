@@ -229,7 +229,7 @@ export class Room {
       this.bots[i] = s?.active ? null : this.newBot();
     }
     const bots = this.botFlags();
-    for (const s of this.seats) if (s?.active) this.send(s.conn, { type: "start", config, tick: 0, bots });
+    for (const s of this.seats) if (s?.active) this.send(s.conn, { type: "start", config, tick: 0, bots, rematchTicks: this.opts.rematchAfterTicks });
   }
 
   /** A human who became ready while a match runs takes over a bot's ship. */
@@ -237,7 +237,7 @@ export class Room {
     if (!this.world || !this.config || seat.active) return;
     seat.active = true; seat.buffer.clear(); seat.latestTick = -1; seat.latestInput = 0;
     this.bots[seat.slot] = null;
-    this.send(seat.conn, { type: "start", config: this.config, tick: this.world.tick, bots: this.botFlags() });
+    this.send(seat.conn, { type: "start", config: this.config, tick: this.world.tick, bots: this.botFlags(), rematchTicks: this.opts.rematchAfterTicks });
     this.broadcastWho(); // the others see someone arrive (the newcomer gets this too, which changes nothing)
   }
 

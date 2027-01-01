@@ -32,6 +32,8 @@ export interface Ship {
   kills: number; deaths: number;
   /** held powerup (PU.*), ticks left, and whether this death has already dropped one */
   option: number; optionTicks: number; powerupDropped: boolean;
+  /** bounce mode (ADR 0020): ticks of shield flash left after a wall hit, and whether the ship is touching a wall now */
+  wallFlash: number; wallTouch: boolean;
   /** true once the ship has run out of lives (stays dead). */
   out: boolean;
   bullets: Bullet[];
@@ -73,6 +75,7 @@ export function spawnShip(ship: Ship, p: Platform, t: Tunables): void {
   ship.landed = true; ship.rebound = false; ship.refueling = false;
   ship.angle = 0; ship.anglePrecise = 0;
   ship.option = PU.NONE; ship.optionTicks = 0; ship.powerupDropped = false;
+  ship.wallFlash = 0; ship.wallTouch = false;
 }
 
 export function createShip(level: LevelData, platformIndex: number, t: Tunables, lives = t.startLives): Ship {
@@ -97,9 +100,11 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   const t = w.tunables;
   const ships = w.ships;
 
+  if (w.over) { freezeFinished(w); w.overTick++; w.tick++; return; }
+
   for (const s of ships) applyOptionEffects(s, t);
-  for (let i = 0; i < ships.length; i++) handleCommand(ships[i], inputs[i] | 0, t);
-  for (const s of ships) physics(s, w);
+  for (let i = 0; i < ships.length; i++) handleCommand(ships[i], inputs[i] | 0, w, i);
+  for (let i = 0; i < ships.length; i++) physics(ships[i], w, i);
   for (const s of ships) fuelShield(s, t);
 
   megaCollisionTest(w);
@@ -124,6 +129,20 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   w.tick++;
 }
 
+/**
+ * A finished match holds still until the next one starts: nobody flies, shoots or respawns, and shots in the air are dropped.
+ * Explosions already under way (the last kill) play out, and their debris keeps flying, so the end looks finished, not cut off.
+ */
+function freezeFinished(w: World): void {
+  for (const s of w.ships) {
+    s.thrust = 0; s.shield = false; s.fire = false; s.fireDelay = false; s.refueling = false;
+    s.wallTouch = false; s.wallFlash = 0;
+    for (const b of s.bullets) b.free = true;
+    if (s.explode && !s.out && s.explodeTick < w.tunables.respawnTicks) s.explodeTick++;
+    debrisStep(s, w);
+  }
+}
+
 /** Timed game result: most kills; a tie is broken by fewer deaths; still tied at the top is a draw (-1). */
 export function timedWinner(ships: Ship[]): number {
   let best = -1, tied = false;
@@ -143,16 +162,19 @@ export function explodeShip(s: Ship): void {
 }
 
 // ---- command.cpp ------------------------------------------------------------
-function handleCommand(s: Ship, input: number, t: Tunables): void {
+function handleCommand(s: Ship, input: number, w: World, idx: number): void {
+  const t = w.tunables;
   if (s.explode) return;
   const left = (input & Input.LEFT) !== 0, right = (input & Input.RIGHT) !== 0;
   const thrust = (input & Input.THRUST) !== 0, shield = (input & Input.SHIELD) !== 0, fire = (input & Input.FIRE) !== 0;
 
   if (!s.landed || s.rebound) {
+    const oldAngle = s.angle, oldPrecise = s.anglePrecise;
     if (left) s.anglePrecise -= t.angleStep;
     if (right) s.anglePrecise += t.angleStep;
     s.anglePrecise = ((s.anglePrecise % 360) + 360) % 360;
     s.angle = Math.trunc(s.anglePrecise);
+    if (!t.wallCollision && s.angle !== oldAngle && !fitAfterTurn(w, idx)) { s.angle = oldAngle; s.anglePrecise = oldPrecise; }
   }
 
   if (shield) {
@@ -170,9 +192,13 @@ function handleCommand(s: Ship, input: number, t: Tunables): void {
 }
 
 // ---- physics.cpp ------------------------------------------------------------
-function physics(s: Ship, w: World): void {
+function physics(s: Ship, w: World, idx: number): void {
   const t = w.tunables;
   s.rebound = false;
+  const bounce = !t.wallCollision && !s.explode && !s.landed;
+  if (s.wallFlash > 0) s.wallFlash--;
+  s.wallTouch = false;
+  if (bounce) freeFromWall(w, idx);
   if (!s.explode) {
     if (!s.landed) {
       s.ax = s.thrust * sinDeg(s.angle);
@@ -186,14 +212,21 @@ function physics(s: Ship, w: World): void {
       s.vy += t.accelCoeffY * s.ay;
       s.vx *= t.xFriction;
       s.vy *= t.yFriction;
-      s.px += t.velCoeffX * s.vx;
-      s.py += t.velCoeffY * s.vy;
+      if (bounce) {
+        // ADR 0020: move a pixel at a time, stop at the wall, keep the other axis going (so a ship slides)
+        if (sweep(w, idx, true, t.velCoeffX * s.vx)) { wallHit(s, t, Math.abs(s.vx)); s.vx = -s.vx * t.wallRestitution; }
+        if (sweep(w, idx, false, t.velCoeffY * s.vy)) { wallHit(s, t, Math.abs(s.vy)); s.vy = -s.vy * t.wallRestitution; }
+      } else {
+        s.px += t.velCoeffX * s.vx;
+        s.py += t.velCoeffY * s.vy;
+      }
     } else {
       s.ax = s.ay = s.vx = s.vy = 0;
     }
   }
   s.x = Math.trunc(s.px);
   s.y = Math.trunc(s.py);
+  if (bounce && t.wallShield) s.wallTouch = touchesWall(w, idx);
   for (const p of w.level.platforms) s.rebound = testLanded(s, p, t) || s.rebound;
 }
 
@@ -223,8 +256,8 @@ function fuelShield(s: Ship, t: Tunables): void {
   }
   s.fuel = Math.min(Math.max(s.fuel, 0), t.maxFuel);
 
-  if (s.shield && s.shieldForce > 0) s.shieldForce -= s.shieldDownPerTick;
-  else if (!s.shield && s.shieldForce < t.maxShield) s.shieldForce += t.shieldUpPerTick;
+  if ((s.shield || s.wallTouch) && s.shieldForce > 0) s.shieldForce -= s.shieldDownPerTick;
+  else if (!s.shield && !s.wallTouch && s.shieldForce < t.maxShield) s.shieldForce += t.shieldUpPerTick;
   s.shieldForce = Math.min(Math.max(s.shieldForce, 0), t.maxShield);
 }
 
@@ -313,8 +346,113 @@ function megaCollisionTest(w: World): void {
   }
 }
 
+// ---- bounce mode (ADR 0020): a ship is never inside a wall ------------------
+/** Landing grace next to a pad (Q2), for a ship at (x, y, angle): the pad pixels do not count as wall there. */
+function padGrace(w: World, s: Ship, x: number, y: number, angle: number): boolean {
+  const t = w.tunables;
+  const upright = angle <= t.landAngleWindow || angle >= 360 - t.landAngleWindow;
+  for (const p of w.level.platforms) {
+    const xmin = p.xmin - 9, xmax = p.xmax - 23, yflat = p.yflat - 29;
+    if (xmin > x || x > xmax) continue;
+    if (upright && y >= yflat && y <= yflat + 3) return true;
+    if (upright && s.shield && y >= yflat - 1 && y <= yflat + 3) return true;
+    if (s.thrust && y >= yflat - 1 && y <= yflat + 1) return true;
+  }
+  return false;
+}
+
+/** Would ship `idx`, placed at (x, y) facing `angle`, have any pixel inside a wall? (31x31 as Q4.) */
+export function overlapsWall(w: World, idx: number, x: number, y: number, angle: number): boolean {
+  const s = w.ships[idx], lvl = w.level, m = w.masks[idx];
+  if (padGrace(w, s, x, y, angle)) return false;
+  const base = Math.trunc(angle / m.angleStep) * SHIP_SIZE * SHIP_SIZE;
+  for (let j = 0; j < 31; j++) {
+    const yp = y + j;
+    if (yp < 0 || yp >= lvl.height) continue;
+    for (let i = 0; i < 31; i++) {
+      const xp = x + i;
+      if (xp >= 0 && xp < lvl.width && isSolid(lvl, xp, yp) && m.data[base + j * SHIP_SIZE + i]) return true;
+    }
+  }
+  return false;
+}
+
+/** A wall hit at `speed` (px per tick, head on): shield is lost at once, in proportion, and the shield flashes. */
+function wallHit(s: Ship, t: Tunables, speed: number): void {
+  if (!t.wallShield) return;
+  s.shieldForce -= t.wallShieldPerSpeed * speed;
+  if (speed > 0.5) s.wallFlash = t.wallFlashTicks;
+}
+
+/** Move along one axis a pixel at a time; true if a wall stopped it (the ship stays at its last free spot). */
+function sweep(w: World, idx: number, alongX: boolean, delta: number): boolean {
+  const s = w.ships[idx];
+  const n = Math.ceil(Math.abs(delta));
+  if (n === 0) return false;
+  const d = delta / n;
+  for (let i = 0; i < n; i++) {
+    const px = alongX ? s.px + d : s.px, py = alongX ? s.py : s.py + d;
+    const x = Math.trunc(px), y = Math.trunc(py);
+    if ((x !== s.x || y !== s.y) && overlapsWall(w, idx, x, y, s.angle)) return true;
+    s.px = px; s.py = py; s.x = x; s.y = y;
+    if (!alongX && delta > 0 && inLandingBand(w, s)) return false; // let testLanded have it
+  }
+  return false;
+}
+
+function inLandingBand(w: World, s: Ship): boolean {
+  const t = w.tunables;
+  if (!(s.angle <= t.landAngleWindow || s.angle >= 360 - t.landAngleWindow) || s.vy <= 0) return false;
+  for (const p of w.level.platforms) {
+    const yflat = p.yflat - 29;
+    if (p.xmin - 9 <= s.x && s.x <= p.xmax - 23 && s.y >= yflat && s.y <= yflat + 3) return true;
+  }
+  return false;
+}
+
+/** Offsets to try, nearest first, when a ship has to be pushed out of (or clear of) a wall. */
+const NUDGES: [number, number][] = (() => {
+  const o: [number, number][] = [];
+  for (let r = 1; r <= 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) o.push([dx, dy]);
+  return o;
+})();
+
+function nudgeFree(w: World, idx: number, maxR: number): boolean {
+  const s = w.ships[idx];
+  for (const [dx, dy] of NUDGES) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > maxR) break;
+    if (!overlapsWall(w, idx, s.x + dx, s.y + dy, s.angle)) {
+      s.px += dx; s.py += dy; s.x = Math.trunc(s.px); s.y = Math.trunc(s.py);
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Safety net: a ship that somehow starts a tick inside a wall (a warp, a respawn) is moved out to the nearest free spot. */
+function freeFromWall(w: World, idx: number): void {
+  const s = w.ships[idx];
+  if (overlapsWall(w, idx, s.x, s.y, s.angle)) nudgeFree(w, idx, 6);
+}
+
+/** After a turn: a ship that would turn into a wall is nudged clear (up to 2 px) or, failing that, does not turn. */
+function fitAfterTurn(w: World, idx: number): boolean {
+  const s = w.ships[idx];
+  return !overlapsWall(w, idx, s.x, s.y, s.angle) || nudgeFree(w, idx, 2);
+}
+
+/** Is the ship resting against a wall (one pixel either way along an axis)? */
+function touchesWall(w: World, idx: number): boolean {
+  const s = w.ships[idx];
+  return overlapsWall(w, idx, s.x + 1, s.y, s.angle) || overlapsWall(w, idx, s.x - 1, s.y, s.angle) ||
+    overlapsWall(w, idx, s.x, s.y + 1, s.angle) || overlapsWall(w, idx, s.x, s.y - 1, s.angle);
+}
+
 function terrainCollision(s: Ship, w: World, idx: number): boolean {
   const t = w.tunables, lvl = w.level;
+  // bounce mode: walls never overlap a ship (ADR 0020). A ship with no fuel cannot fly off, so touching a wall crashes it;
+  // with wallShield, a ship whose shield is gone crashes when it hits or touches a wall.
+  if (!t.wallCollision) return (s.fuel <= 0 && touchesWall(w, idx)) || (t.wallShield && s.shieldForce <= 0 && s.wallTouch);
   // Grace near platforms (Q2: keep). B6 (ruled: fix): the "upright" window is now in degrees
   // and matches the landing window, instead of the Amiga 0-255 test applied to degrees.
   const upright = s.angle <= t.landAngleWindow || s.angle >= 360 - t.landAngleWindow;
@@ -334,9 +472,7 @@ function terrainCollision(s: Ship, w: World, idx: number): boolean {
       const xp = s.x + x, yp = s.y + y;
       if (xp >= 0 && xp < lvl.width && yp >= 0 && yp < lvl.height &&
           isSolid(lvl, xp, yp) && m.data[base + y * SHIP_SIZE + x]) {
-        if (t.wallCollision) return true;
-        s.ax = 0; s.ay = 0; s.vx = -s.vx / 2; s.vy = -s.vy / 2; // bounce_vaisseau
-        return false;
+        return true;
       }
     }
   }

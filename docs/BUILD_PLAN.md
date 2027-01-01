@@ -8,7 +8,7 @@ Done: milestones 1 and 2, and milestone 3's build (online play with hosted lobbi
 
 ### Open items (as of 2026-12-27, for the next session)
 
-- **Release:** `0.2.1` is the latest release (`0.2.0` before it, `0.1.0` the first): `development` squashed into `main` and tagged `v0.2.1` ([ADR 0019](adr/0019-branching-releases-and-versioning.md)). The Pi follows `main`. Protocol is 8: old open tabs show "protocol mismatch" until reloaded; update the Pi with the steps in [HOSTING.md](HOSTING.md).
+- **Release:** `0.3.0` is the latest release (`0.2.1`, `0.2.0` and `0.1.0` before it): `development` squashed into `main` and tagged `v0.3.0` ([ADR 0019](adr/0019-branching-releases-and-versioning.md)). The Pi follows `main`. Protocol is 9: old open tabs show "protocol mismatch" until reloaded; update the Pi with the steps in [HOSTING.md](HOSTING.md).
 - **Play-tested and ok (Martin, 2026-12-27, release 0.2.0):** everything committed, including the new level 4, the redrawn level 5 and the bot fix (3.18), smart respawn (3.15), game modes (1.5), the game menu (1.6), and the M3 gate (the real-network play, every menu path, bullet hit fairness, the hosted arena and the join and leave banner).
 - **Open question to Martin:** the small grey online stats line at the bottom of the canvas (`P1 ping ... ahead ... fix ...`) survived the removal of the desktop key banner. Keep it, hide it, or show it only with the Tab panel open?
 - **Not started:** 3.17 idle kick, 4.3 mobile audio, 4.4 PWA (Android Capacitor later), 4.5 phone performance, 4.6 download size, the release-cycle items under Cross-cutting.

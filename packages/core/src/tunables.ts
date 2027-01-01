@@ -56,7 +56,12 @@ export interface Tunables {
   botHoldTicks: number; // a bot holds thrust/shield at least this long on and off (a human cannot tap faster)
   // rules
   startLives: number;
-  wallCollision: boolean; // false = bounce off walls instead of dying
+  wallCollision: boolean; // false = bounce off walls instead of dying (ADR 0020)
+  /** bounce mode experiment 1: a wall hit costs shield (wallShieldPerSpeed x impact speed at once), touching a wall drains it at the normal rate, and no shield left means the ship explodes */
+  wallShield: boolean;
+  wallShieldPerSpeed: number;
+  wallFlashTicks: number; // how long the shield flashes (and the bar shows red) after a hit
+  wallRestitution: number; // bounce mode: the share of speed kept, reversed, when a ship hits a wall head on
   /** true = a ship respawns on the base farthest from the enemy (ADR 0017); false = always on its own base, as the original */
   smartRespawn: boolean;
   /** 0 = a lives game (last ship standing). > 0 = a timed game: ships respawn without limit and the match ends after this many ticks. */
@@ -110,6 +115,10 @@ export const ORIGINAL_TUNABLES: Readonly<Tunables> = Object.freeze({
   botHoldTicks: 3, // 75 ms: press, release, press takes a human about 150-200 ms
   startLives: 10,
   wallCollision: true,
+  wallShield: true,
+  wallShieldPerSpeed: 25,
+  wallFlashTicks: 10,
+  wallRestitution: 0.5, // the original bounce_vaisseau halved and reversed the velocity
   smartRespawn: false, // the original; matches switch it on (createTunables)
   timeLimitTicks: 0,
 });
