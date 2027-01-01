@@ -252,7 +252,7 @@ async function main() {
     touchUi = createTouchControls(document.getElementById("touch")!, openMenu);
     touchUi.show(true);
     const t = touchUi.state.tuning; // ?dead=0.3 &autofire=12 (ticks between automatic shots) to try other feels
-    if (testing && q.has("dead")) t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone));
+    if (testing && q.has("dead")) { t.deadZone = Math.max(0, Math.min(1, Number(q.get("dead")) || t.deadZone)); touchUi.keepDeadZone = true; }
     if (testing && q.has("tap")) t.tapMs = Math.max(0, Number(q.get("tap")) || 0); // ?tap=0: the ship turns as long as the finger is down (no one-step taps)
     if (testing && q.has("autofire")) t.autoFireTicks = Math.max(3, Math.round(Number(q.get("autofire")) || t.autoFireTicks));
     (window as unknown as { __touch?: TouchControls }).__touch = touchUi; // for tests and the console

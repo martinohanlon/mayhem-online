@@ -6,6 +6,7 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ### Changed
 
+- Phone controls: the left and right arrows are bigger, and the gap between any two buttons is now the same small gap (the arrows, the pad and the cluster, and Thrust and Shield). The pad's dead zone is that gap, so it is narrower than before.
 - **Hardcore setting:** "Wall collision" is now "Hardcore" with two options, Off (the default: walls bounce) and Crash! (a wall destroys the ship, as the original). Off is also the default for hosted games and the arena is Hardcore Off.
 - Bounce mode (Hardcore Off) works properly ([ADR 0020](docs/adr/0020-bounce-mode-walls.md)): a ship is never inside a wall, it bounces off and slides along and down walls, and turning beside a wall no longer turns it into the wall. Crash! mode is unchanged.
 - In Hardcore Off a crash costs shield: a hit takes shield at once, more the harder the hit, and the ship's shield flashes and the shield bar flashes red; while the ship touches a wall its shield is on and drains at the normal rate; a ship whose shield runs out against a wall explodes, as does a ship with no fuel that touches a wall. Tunables: `wallShield`, `wallShieldPerSpeed`, `wallFlashTicks`, `wallRestitution`.

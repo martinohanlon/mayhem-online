@@ -441,7 +441,7 @@ Zoomed in on the control band (Martin's sketch, tidied):
 
 | Control | Rule |
 |---|---|
-| Slide pad | Position of the finger decides the state. Left of the dead zone = rotate left, right of it = rotate right, inside it = nothing. The dead zone is about 20% of the pad width, centred. The finger is captured on touch-down, so sliding past the edge of the pad stays at left or right. Starts as an absolute pad (the centre is always the centre); a relative pad whose centre is where the thumb lands is an alternative to try if absolute feels cramped |
+| Slide pad | Position of the finger decides the state. Left of the dead zone = rotate left, right of it = rotate right, inside it = nothing. The dead zone is the small gap between the two arrows, the same 8 px gap as between every other pair of buttons (about 8% of the pad on a phone; it was 20% until 2027-01-01, when the arrows were made bigger), centred. The finger is captured on touch-down, so sliding past the edge of the pad stays at left or right. Starts as an absolute pad (the centre is always the centre); a relative pad whose centre is where the thumb lands is an alternative to try if absolute feels cramped |
 | Thrust | Held while touched |
 | Shield | Held while touched. Shield stops thrust and fire in the sim already (Q1 and Q3), so a thumb rolling from Thrust onto Shield behaves as expected |
 | Fire | A touch fires once at once; keeping it held then **auto-fires** at a slower rate than a person can tap by hand, so tapping faster beats holding. Starting values: first shot on touch-down, then one shot every 10 ticks (4 a second); a quick tapper can manage about 6 to 8 a second |
