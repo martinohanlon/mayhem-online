@@ -7,7 +7,6 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 ### Changed
 
 - A finished match now holds still: ships stop, shots disappear and nobody respawns (the last explosion plays out), instead of the ships flying on. Online, the game-over panel counts down to the next match ("Next match in 5"); the server sends the delay in an optional `rematchTicks` on the start message.
-
 - The online connection line at the foot of the screen (ping, jitter, ahead, fix) is now off by default; turn it on in Settings > Ping.
 - The phone menus no longer say "Tap to choose", and the lobby no longer shows the invite URL (the Copy invite link button stays). Menus: things you can do (actions, choices, screens, the code field) are outlined buttons with a gap between them; information (the lobby's code, player count and seats, the help text) is plain, dimmer text with no box. The lobby's Code and player count show as a label with the value in yellow on the right.
 - "Leave the game?" now has Yes, leave as the first and default row (No, keep playing is second), so leaving takes one Enter after choosing Leave game.

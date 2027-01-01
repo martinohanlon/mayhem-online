@@ -395,6 +395,7 @@ async function main() {
   ] });
   menu.addScreen({ id: "credits", title: "CREDITS", entries: [
     { kind: "text", label: "Mayhem Online: a rebuild of Mayhem 2, a rebuild of Mayhem, the Amiga shareware game." },
+    { kind: "action", label: "github.com/martinohanlon/mayhem-online", run: () => { window.open("https://github.com/martinohanlon/mayhem-online", "_blank", "noopener"); } },
   ] });
   // a match started from a URL (an invite link, or ?testing with ?level= or ?players=) skips the menu
   if (urlStart) { started = true; } else { openMenu(); }
