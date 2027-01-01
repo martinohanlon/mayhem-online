@@ -158,12 +158,12 @@ try {
   check("Esc closes it again", (await g.menu()) === "(hidden)");
   await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game
   m = await g.menu();
-  check("Leave game asks first: No, keep playing / Yes, leave", m.includes("LEAVE THE GAME?") && m.includes("No, keep playing") && m.includes("Yes, leave"), m);
+  check("Leave game asks first: Yes, leave / No, keep playing", m.includes("LEAVE THE GAME?") && m.includes("No, keep playing") && m.includes("Yes, leave"), m);
   await g.key("Escape");
   check("Esc on the question goes back to the game menu", (await g.menu()).includes("GAME MENU"));
-  await g.key("ArrowDown"); await g.key("Enter"); await g.key("Enter"); // Leave game, then No (the first row)
+  await g.key("ArrowDown"); await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game, then No (the second row)
   check("No keeps you in the game", (await g.menu()) === "(hidden)" && JSON.parse(await g.sess()).state === "playing");
-  await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); await g.key("ArrowDown"); await g.key("Enter"); // Leave game, then Yes
+  await g.key("Escape"); await g.key("ArrowDown"); await g.key("Enter"); await g.key("Enter"); // Leave game, then Yes (the first row)
   m = await g.menu();
   check("Yes goes to the main menu", m.includes("MAYHEM ONLINE"), m);
 
@@ -223,7 +223,7 @@ try {
   check("Esc in a local game opens the game menu", m.includes("GAME MENU") && m.includes("Local game"), m);
   await l.key("ArrowDown"); await l.key("Enter"); // Leave game
   check("Leave game asks first in a local game too", (await l.menu()).includes("LEAVE THE GAME?"));
-  await l.key("ArrowDown"); await l.key("Enter"); // Yes, leave
+  await l.key("Enter"); // Yes, leave (the first row)
   check("Yes returns to the main menu", (await l.menu()).includes("MAYHEM ONLINE"));
   await l.close();
 

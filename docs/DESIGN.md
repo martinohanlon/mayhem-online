@@ -385,7 +385,7 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 3. **Kill credit:** a kill is a ship destroyed by another ship's bullet. A wall crash, debris, ramming and hitting yourself count as a death and give nobody a kill. Built in 3.9.
 4. **Player types:** Human = a person on this device (local) or a seat reserved for a person (online); Bot; Any = open, a person may take it before the host starts, otherwise a bot plays it. Local play offers only human and bot. (3.10)
 5. **Joining a hosted game that has started:** allowed only into seats set to `any`; `bot` and `human` seats stay as they are. (3.10)
-6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. Leave game asks "Leave the game?" with No, keep playing (the first row) and Yes, leave. (3.12)
+6. **In-game menu:** Esc opens Resume, Leave to the main menu, Settings; in local play it also pauses. Leave game asks "Leave the game?" with Yes, leave (the first row, so Enter confirms) and No, keep playing. (3.12)
 7. **Random level:** in a hosted game the server picks when the game starts and the lobby shows it; in local play it is picked at start. (3.12)
 8. **Mobile:** Quick play is the phone's way in and Local play is hidden on phones, as ADR 0006 says. (M4)
 

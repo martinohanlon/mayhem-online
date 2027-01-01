@@ -366,10 +366,10 @@ async function main() {
     { kind: "screen", label: "Leave game", screen: "confirmleave" },
     { kind: "screen", label: "Settings", screen: "settings" },
   ] });
-  // leaving ends your match, so it asks first; No is the first row, so Enter by accident keeps you playing, and Esc / Back returns to the game menu
+  // leaving ends your match, so it asks first; Yes, leave is the first row (you chose Leave game on purpose, so Enter confirms it), and Esc / Back returns to the game menu
   menu.addScreen({ id: "confirmleave", title: "LEAVE THE GAME?", entries: [
-    { kind: "action", label: "No, keep playing", run: resume },
     { kind: "action", label: "Yes, leave", run: () => (session ? leaveOnline() : leaveLocal()) },
+    { kind: "action", label: "No, keep playing", run: resume },
   ] });
   menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },

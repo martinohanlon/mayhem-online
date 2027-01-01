@@ -6,6 +6,7 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ### Changed
 
+- "Leave the game?" now has Yes, leave as the first and default row (No, keep playing is second), so leaving takes one Enter after choosing Leave game.
 - Phone controls: the left and right arrows are bigger, and the gap between any two buttons is now the same small gap (the arrows, the pad and the cluster, and Thrust and Shield). The pad's dead zone is that gap, so it is narrower than before.
 - **Hardcore setting:** "Wall collision" is now "Hardcore" with two options, Off (the default: walls bounce) and Crash! (a wall destroys the ship, as the original). Off is also the default for hosted games and the arena is Hardcore Off.
 - Bounce mode (Hardcore Off) works properly ([ADR 0020](docs/adr/0020-bounce-mode-walls.md)): a ship is never inside a wall, it bounces off and slides along and down walls, and turning beside a wall no longer turns it into the wall. Crash! mode is unchanged.
