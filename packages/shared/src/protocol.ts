@@ -79,7 +79,7 @@ export type ControlMessage =
    * server -> client: you are in the match. `tick` is the server's current tick (0 for a new match; later when you take
    * over a bot's seat mid-match). `bots[i]` says whether ship i is a bot.
    */
-  | { type: "start"; config: MatchConfig; tick: number; bots: boolean[] }
+  | { type: "start"; config: MatchConfig; tick: number; bots: boolean[]; /** ticks the finished match waits before the next one starts (for the countdown); absent from older servers */ rematchTicks?: number }
   /** server -> client (in a running match): someone took a ship over from a bot, or left and a bot took it back; `bots` is the new list */
   | { type: "who"; bots: boolean[] }
   /** clocks: the client sends t (its own ms), the server answers with the same t and its current tick */

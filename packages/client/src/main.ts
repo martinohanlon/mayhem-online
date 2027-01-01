@@ -691,7 +691,7 @@ async function main() {
     ctx.fillStyle = col; ctx.font = "bold 26px monospace";
     ctx.fillText(world.winner < 0 ? "DRAW" : `PLAYER ${world.winner + 1} WINS`, layout.W / 2, py + 40);
     ctx.fillStyle = "#ddd"; ctx.font = "13px monospace";
-    ctx.fillText(session ? "Next match starts shortly" : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
+    ctx.fillText(session ? (session.rematchTicks > 0 ? `Next match in ${Math.max(1, Math.ceil((session.rematchTicks - world.overTick) / 40))}` : "Next match starts shortly") : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
     ctx.font = "bold 14px monospace";
     // finishing order: the winner first, then the rest on the match score (a timed game: kills, then fewer deaths; a lives game: lives left, then kills)
     const order = world.ships.map((_, i) => i).sort((a, b) => {

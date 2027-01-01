@@ -100,6 +100,8 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   const t = w.tunables;
   const ships = w.ships;
 
+  if (w.over) { freezeFinished(w); w.overTick++; w.tick++; return; }
+
   for (const s of ships) applyOptionEffects(s, t);
   for (let i = 0; i < ships.length; i++) handleCommand(ships[i], inputs[i] | 0, w, i);
   for (let i = 0; i < ships.length; i++) physics(ships[i], w, i);
@@ -125,6 +127,20 @@ export function step(w: World, inputs: ArrayLike<number>): void {
   }
   if (w.over) w.overTick++;
   w.tick++;
+}
+
+/**
+ * A finished match holds still until the next one starts: nobody flies, shoots or respawns, and shots in the air are dropped.
+ * Explosions already under way (the last kill) play out, and their debris keeps flying, so the end looks finished, not cut off.
+ */
+function freezeFinished(w: World): void {
+  for (const s of w.ships) {
+    s.thrust = 0; s.shield = false; s.fire = false; s.fireDelay = false; s.refueling = false;
+    s.wallTouch = false; s.wallFlash = 0;
+    for (const b of s.bullets) b.free = true;
+    if (s.explode && !s.out && s.explodeTick < w.tunables.respawnTicks) s.explodeTick++;
+    debrisStep(s, w);
+  }
 }
 
 /** Timed game result: most kills; a tie is broken by fewer deaths; still tied at the top is a draw (-1). */
