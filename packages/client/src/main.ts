@@ -280,7 +280,7 @@ async function main() {
     count: Math.min(MAX_SHIPS, Math.max(2, Number(tq("players")) || 2)), // local play starts with you against one bot
     local: ["human", "bot", "bot", "bot"] as SeatType[],
     hosted: ["human", "any", "any", "any"] as SeatType[],
-    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: tunables.wallCollision,
+    skill: Math.max(0, SKILL_NAMES.indexOf(setup.difficulty)), level: 0 /* 0 = random */, game: 1 /* 0 lives, 1 time (the default) */, time: 0 /* index into TIMED_MINUTES: 2 minutes */, lives: tunables.startLives, wall: false /* Hardcore: Off (bounce) is the default; Crash! = wall collision on */,
   };
   const seatTypes = () => (startMode === "local" ? cfg.local : cfg.hosted);
   const seatOptions = () => (startMode === "local" ? LOCAL_TYPES : HOST_TYPES);
@@ -336,7 +336,7 @@ async function main() {
     { kind: "choice", label: "Game type", options: () => GAME_TYPES, get: () => cfg.game, set: (i) => { cfg.game = i; } },
     { kind: "choice", label: "Lives", options: () => Array.from({ length: 20 }, (_, i) => String(i)), get: () => cfg.lives, set: (i) => { cfg.lives = i; }, hidden: () => cfg.game !== 0 },
     { kind: "choice", label: "Time", options: () => TIMED_MINUTES.map((m) => `${m} minutes`), get: () => cfg.time, set: (i) => { cfg.time = i; }, hidden: () => cfg.game !== 1 },
-    { kind: "choice", label: "Wall collision", options: () => ["off - bounce", "on - crash"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
+    { kind: "choice", label: "Hardcore", options: () => ["Off", "Crash!"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
   ] });
   menu.addScreen({ id: "join", title: "JOIN A GAME", entries: [
     { kind: "input", label: "Game code", get: () => codeEntry, set: (v) => { codeEntry = v; codeNote = ""; }, max: 4, submit: joinByCode },
@@ -542,7 +542,7 @@ async function main() {
         }
       } else {
         const im = shipImgs[i];
-        const img = s.shield && s.shieldForce > 0 ? im.shield : s.thrust > 0 ? (s.thrustMax > 0.4 ? im.thrust2 : im.thrust) : im.normal;
+        const img = (s.shield || s.wallTouch || s.wallFlash > 0) && s.shieldForce > 0 ? im.shield : s.thrust > 0 ? (s.thrustMax > 0.4 ? im.thrust2 : im.thrust) : im.normal;
         ctx.save();
         ctx.translate(dx + SHIP / 2, dy + SHIP / 2);
         ctx.rotate((s.angle * Math.PI) / 180);
@@ -556,7 +556,7 @@ async function main() {
       ctx.fillStyle = "#222"; ctx.fillRect(6, y, 70, 5);
       ctx.fillStyle = col; ctx.fillRect(6, y, (70 * v) / max, 5);
     };
-    bar(6, me.fuel, world.tunables.maxFuel, "#4c4"); bar(13, me.shieldForce, world.tunables.maxShield, "#48f");
+    bar(6, me.fuel, world.tunables.maxFuel, "#4c4"); bar(13, me.shieldForce, world.tunables.maxShield, me.wallFlash > 0 && me.wallFlash % 4 < 2 ? "#f33" : "#48f");
     ctx.fillStyle = SHIP_COLORS[shipIdx]; ctx.font = "8px monospace";
     if (me.option) { // held powerup: icon + time left
       ctx.drawImage(puImgs[me.option - 1], 6, 36);

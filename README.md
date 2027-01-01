@@ -72,7 +72,7 @@ CI (GitHub Actions) runs these on Linux and Windows, but only when something is 
 
 Two to four ships fly through a maze of rock under gravity and try to shoot each other down. You turn, thrust against gravity, fire, and raise a shield that stops bullets and debris but cannot be held while you thrust. 
 
-Fuel runs down as you fly; land gently on a base to refuel. Crash into rock (when wall collision is on), a bullet, flying debris or another ship and you explode in a shower of debris, then respawn. Ramming another ship destroys you both. 
+Fuel runs down as you fly; land gently on a base to refuel. Crash into rock (in Hardcore Crash! mode; otherwise you bounce off and lose shield), a bullet, flying debris or another ship and you explode in a shower of debris, then respawn. Ramming another ship destroys you both. 
 
 A dying ship may drop a powerup (a full tank, a slow-draining shield, a back shot, a triple shot or extra thrust) for whoever flies into it. 
 

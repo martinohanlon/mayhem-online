@@ -312,7 +312,7 @@ This section is the source of truth for what the player sees and how a match is 
 
 A first-to-N Kills mode was considered and left out for now (decided 2026-12-23).
 
-Every ship keeps **kills** and **deaths** in every mode. Wall collision stays an on/off setting (default on).
+Every ship keeps **kills** and **deaths** in every mode. Wall collision is the **Hardcore** setting: Off (bounce, the default) or Crash! (a wall kills, as the original). The arena is Hardcore Off.
 
 **Scoreboard** (revised 2026-12-23 after play-testing): Lives mode shows lives left per ship; Time mode shows kills and deaths per ship and the time left. Each ship shows a **head icon in its colour, a person or a robot**, instead of "P1", so you can see who is a bot (built 2026-12-23). When a person joins a running match (taking a bot's ship) or leaves (a bot takes over) the scoreboard is replaced for a few seconds by a banner in that ship's colour: "Player 3 joined", "Player 3 left, a bot takes over". **Online** (one view, phone-sized): one strip across the top of your view, your own ship marked, and no minimap. **Local** (split screen): in the middle column, the clock above the minimap and the scores below it, so it is never hidden under a player's view. Ship colours as in the rest of the game. Text is large enough to read at the default size; the match-end panel is large, centred and in the winner's colour.
 
@@ -358,7 +358,7 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 | Bot difficulty | easy, normal, hard | |
 | Level | 1 to 6, or random | |
 | Game type | lives or time | with its own option: Lives (0 to 19), or Time (2, 5 or 10 minutes; 2 is the default) |
-| Wall collision | on (default) or off | |
+| Hardcore | Off (default: walls bounce and cost shield, ADR 0020) or Crash! (a wall kills) | |
 
 **Lobby** (hosted games)
 

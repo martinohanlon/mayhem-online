@@ -48,7 +48,7 @@ export function normalizeSettings(s: Partial<GameSettings> | undefined, levels =
     level: int(s?.level, 0, levels, 0),
     lives: int(s?.lives, 0, 19, 10),
     minutes: TIMED_MINUTES.includes(s?.minutes as number) ? (s!.minutes as number) : 0,
-    wallCollision: s?.wallCollision !== false,
+    wallCollision: s?.wallCollision === true, // Hardcore "Crash!"; the default, and the arena, is Off (bounce)
   };
 }
 

@@ -90,7 +90,7 @@ try {
   check("online play menu: Host a game / Join a game", m.includes("ONLINE PLAY") && m.includes("Host a game") && m.includes("Join a game"), m);
   await h.key("Enter"); // Host a game
   m = await h.menu();
-  check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Wall collision"].every((x) => m.includes(x)), m);
+  check("start game menu (host) has the table's entries", ["HOST A GAME", "Open the lobby", "Players", "Player 1: you", "Bot difficulty", "Level", "Game type", "Hardcore"].every((x) => m.includes(x)), m);
   check("game type is Time by default: Time row (2 minutes), no Lives row", /Game type\s+.*Time/.test(m) && /\nTime\s+.*2 minutes/.test(m) && !/\nLives\s/.test(m), m);
   // Players=2 default. Player 2 is the 3rd selectable row (after Open the lobby, Players): set it to Human
   await h.key("ArrowDown"); await h.key("ArrowDown"); await h.key("ArrowRight");

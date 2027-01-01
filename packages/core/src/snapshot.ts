@@ -18,10 +18,10 @@ const HEADER = 10;
 /** every numeric Ship field, in encoding order. A test fails if Ship gains a field that is not listed here. */
 export const SHIP_NUMBERS = [
   "px", "py", "x", "y", "vx", "vy", "ax", "ay", "impactX", "impactY", "angle", "anglePrecise", "thrust", "thrustMax",
-  "fuel", "shieldForce", "shieldDownPerTick", "explodeTick", "lives", "kills", "deaths", "option", "optionTicks",
+  "fuel", "shieldForce", "shieldDownPerTick", "explodeTick", "lives", "kills", "deaths", "option", "optionTicks", "wallFlash",
 ] as const;
 /** every boolean Ship field; packed into one number (bit i = SHIP_FLAGS[i]) */
-export const SHIP_FLAGS = ["shield", "landed", "rebound", "refueling", "fire", "fireDelay", "explode", "powerupDropped", "out"] as const;
+export const SHIP_FLAGS = ["shield", "landed", "rebound", "refueling", "fire", "fireDelay", "explode", "powerupDropped", "out", "wallTouch"] as const;
 const BULLET = ["x", "y", "px", "py", "dx", "dy"] as const;
 const DEBRIS = ["x", "y", "px", "py", "vx", "vy", "ax", "ay", "impulsion", "angle"] as const;
 
