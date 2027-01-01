@@ -8,7 +8,7 @@ import type { MatchConfig, SkillName } from "@mayhem/core";
 //   * snapshot frames: binary, server -> client, ~20 Hz (full world snapshot from @mayhem/core's encodeWorld)
 // All multi-byte numbers are little-endian.
 
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /**
  * Who may play a seat: `human` is reserved for a person (the game cannot start until one has taken it), `bot` is always a

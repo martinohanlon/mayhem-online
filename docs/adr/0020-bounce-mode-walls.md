@@ -22,5 +22,5 @@ The menu's wall collision setting, now called **Hardcore** (Off or Crash!), has 
 - **No fuel, no bounce.** A ship that is out of fuel and touching a wall (within a pixel) crashes as in crash mode: it cannot fly away, so it would otherwise sit stuck on the floor. It respawns with full fuel.
 - **Crash mode (`wallCollision` on) is unchanged**, including the golden replays.
 - Tunables: `wallRestitution`, `wallShield`, `wallShieldPerSpeed`, `wallFlashTicks`.
-- **Protocol:** the setting is still `wallCollision` on the wire, but a missing value now means bounce (Hardcore Off) and snapshots carry two new ship fields, so `PROTOCOL_VERSION` needs a bump before release (held back while more changes are coming).
+- **Protocol:** the setting is still `wallCollision` on the wire, but a missing value now means bounce (Hardcore Off) and snapshots carry two new ship fields, so `PROTOCOL_VERSION` went from 8 to 9 with release 0.3.0.
 - **Other consequences to try** are added here as they are tested.

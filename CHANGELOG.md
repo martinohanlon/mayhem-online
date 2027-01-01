@@ -4,6 +4,10 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+Hardcore mode (walls that bounce and cost shield instead of killing), a finished match that holds still with a countdown to the next, a connection-quality icon and a menu tidy-up. **Wire protocol 9** (snapshots carry two new ship fields; a missing Hardcore setting now means Off, and the start message can carry the rematch delay): players with an older page open get "protocol mismatch" until they reload.
+
 ### Added
 
 - A small signal-bars icon in the top-right of your own view online when the connection is not good: amber (two bars) for slow, flashing red (one bar) for bad, crossed when no snapshot has arrived for 1.5 s. It is hidden when the connection is fine, and only clears after a second of better readings. Thresholds are in `NET_QUALITY` (`shared/src/netquality.ts`).
@@ -66,7 +70,8 @@ The first release: a playable beta in the browser on a desktop or a phone. Wire 
 - Settings as environment variables with defaults, and `.env.example` files ([ADR 0018](docs/adr/0018-configuration-by-environment-variables.md)).
 - Developer options behind `?testing` ([docs/GAME_TESTING.md](docs/GAME_TESTING.md)); `pnpm dev`, `pnpm dev:client` and `pnpm dev:server`.
 
-[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/martinohanlon/mayhem-online/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/martinohanlon/mayhem-online/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/martinohanlon/mayhem-online/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/martinohanlon/mayhem-online/releases/tag/v0.1.0
