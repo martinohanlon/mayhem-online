@@ -45,6 +45,8 @@ export class ClientSession {
   /** ticks the prediction is ahead of the newest snapshot */
   get ahead(): number { return this.predictor ? this.predictor.world.tick - Math.max(0, this.predictor.snapshotTick) : 0; }
   snapshots = 0;
+  /** the clock's reading when the newest snapshot came in (-1 before the first) */
+  lastSnapshotAt = -1;
   /** room code (share it so others can join) */
   room = "";
   /** which ships are bots in the current match */
@@ -91,6 +93,7 @@ export class ClientSession {
     if (packetType(d) === Packet.Snapshot && this.predictor && !this.loading) {
       this.predictor.applySnapshot(decodeSnapshotFrame(d));
       this.snapshots++;
+      this.lastSnapshotAt = this.o.clock();
     }
   }
 

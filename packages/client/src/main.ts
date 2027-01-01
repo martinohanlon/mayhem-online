@@ -3,7 +3,7 @@ import {
   createTunables, createWorld, decodeBaseMask, parseLevel, step, SKILL_NAMES, SkillName,
 } from "@mayhem/core";
 import { Sfx, sound } from "./audio";
-import { ClientSession, JoinRequest, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
+import { ClientSession, JoinRequest, NetMeter, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
 import { connectWebSocket } from "./net";
 import { Menu } from "./menu";
 import { TouchControls, createTouchControls } from "./touch";
@@ -306,6 +306,7 @@ async function main() {
     goOnline({ mode: "join", room: codeEntry });
   };
   let copied = false;
+  const netMeter = new NetMeter(); // the signal bars on the game screen
   let showPing = false; // Settings > Ping: the online connection line at the foot of the screen (off by default)
   const inviteLink = () => `${location.origin}${location.pathname}?room=${session?.room ?? ""}`;
   const copyLink = () => {
@@ -565,6 +566,7 @@ async function main() {
       ctx.fillStyle = "#222"; ctx.fillRect(22, 40, 54, 4);
       ctx.fillStyle = "#ccc"; ctx.fillRect(22, 40, (54 * me.optionTicks) / world.tunables.powerupHeldTicks, 4);
     }
+    if (session && session.state === "playing" && shipIdx === session.slot) drawSignal(r.w - 22, 6);
     ctx.restore();
 
     // border in the player's colour
@@ -682,6 +684,21 @@ async function main() {
   }
 
   /** The end-of-match panel: big and centred, in the winner's colour. */
+  /** Three signal bars at (x, y), only when the connection is not good: amber for slow, flashing red for bad, crossed for lost. */
+  function drawSignal(x: number, y: number) {
+    const s = session!, now = performance.now();
+    const q = netMeter.update({ rtt: s.rtt, jitter: s.jitter, ahead: s.ahead, sinceSnapshotMs: s.lastSnapshotAt < 0 ? 0 : now - s.lastSnapshotAt }, now);
+    if (q === 0) return;
+    if (q === 2 && Math.floor(now / 500) % 2 === 1) return; // flashes
+    const lit = q === 1 ? 2 : 1, col = q === 1 ? "#fb3" : "#f44";
+    ctx.fillStyle = "#0008"; ctx.fillRect(x - 3, y - 3, 22, 18);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < lit && q !== 3 ? col : "#555";
+      ctx.fillRect(x + i * 6, y + 10 - (i + 1) * 3, 4, (i + 1) * 3 + 2);
+    }
+    if (q === 3) { ctx.strokeStyle = "#f44"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 1, y + 1); ctx.lineTo(x + 17, y + 12); ctx.moveTo(x + 17, y + 1); ctx.lineTo(x - 1, y + 12); ctx.stroke(); }
+  }
+
   function drawGameOver() {
     const n = world.ships.length, timed = world.tunables.timeLimitTicks > 0;
     const pw = Math.min(layout.W - 16, 340), ph = 112 + n * 20, px = Math.round((layout.W - pw) / 2), py = Math.round((layout.H - ph) / 2);

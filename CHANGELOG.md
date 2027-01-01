@@ -4,6 +4,11 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- A small signal-bars icon in the top-right of your own view online when the connection is not good: amber (two bars) for slow, flashing red (one bar) for bad, crossed when no snapshot has arrived for 1.5 s. It is hidden when the connection is fine, and only clears after a second of better readings. Thresholds are in `NET_QUALITY` (`shared/src/netquality.ts`).
+- The Credits screen links to the GitHub repository (opens in a new tab).
+
 ### Changed
 
 - A finished match now holds still: ships stop, shots disappear and nobody respawns (the last explosion plays out), instead of the ships flying on. Online, the game-over panel counts down to the next match ("Next match in 5"); the server sends the delay in an optional `rematchTicks` on the start message.
