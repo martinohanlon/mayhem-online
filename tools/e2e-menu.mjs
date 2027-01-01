@@ -108,10 +108,10 @@ try {
   await h.key("Enter"); // Open the lobby
   await wait(1800);
   m = await h.menu();
-  check("lobby shows the code and 1/2", /Code\s+[A-Z]{4}/.test(m) && m.includes("Waiting for players 1/2"), m);
+  check("lobby shows the code and 1/2", /Code\s+[A-Z]{4}/.test(m) && /Waiting for players\s+1\/2/.test(m), m);
   check("lobby says start needs the human seat", m.includes("Start once every human seat is filled") && !m.includes("Start game"), m);
   const code = /Code\s+([A-Z]{4})/.exec(m)[1];
-  check("lobby shows the invite link and copy button", m.includes("room=" + code) && m.includes("Copy invite link"), m);
+  check("lobby has the copy invite link button and no URL text", m.includes("Copy invite link") && !m.includes("room="), m);
 
   // --- guest joins by typing the code in the Join screen ---
   const g = await tab(BASE);
@@ -129,9 +129,9 @@ try {
   await g.key("Enter");
   await wait(2500);
   m = await g.menu();
-  check("guest lands in the lobby, sees 2/2 and waits for the host", m.includes("LOBBY") && m.includes("Waiting for players 2/2") && m.includes("Waiting for the host to start"), m);
+  check("guest lands in the lobby, sees 2/2 and waits for the host", m.includes("LOBBY") && /Waiting for players\s+2\/2/.test(m) && m.includes("Waiting for the host to start"), m);
   m = await h.menu();
-  check("host lobby now offers Start game", m.includes("Waiting for players 2/2") && m.includes("Start game"), m);
+  check("host lobby now offers Start game", /Waiting for players\s+2\/2/.test(m) && m.includes("Start game"), m);
   await h.key("Enter"); // cursor was homed onto Start game
   await wait(3000);
   const hs = JSON.parse(await h.sess()), gs = JSON.parse(await g.sess());

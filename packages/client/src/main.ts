@@ -306,6 +306,7 @@ async function main() {
     goOnline({ mode: "join", room: codeEntry });
   };
   let copied = false;
+  let showPing = false; // Settings > Ping: the online connection line at the foot of the screen (off by default)
   const inviteLink = () => `${location.origin}${location.pathname}?room=${session?.room ?? ""}`;
   const copyLink = () => {
     navigator.clipboard?.writeText(inviteLink()).then(() => { copied = true; menu.render(); setTimeout(() => { copied = false; menu.render(); }, 1500); }, () => {});
@@ -339,13 +340,13 @@ async function main() {
     { kind: "choice", label: "Hardcore", options: () => ["Off", "Crash!"], get: () => (cfg.wall ? 1 : 0), set: (i) => { cfg.wall = i === 1; } },
   ] });
   menu.addScreen({ id: "join", title: "JOIN A GAME", entries: [
+    { kind: "text", label: () => codeNote || "Ask the host for the 4 letter code." },
     { kind: "input", label: "Game code", get: () => codeEntry, set: (v) => { codeEntry = v; codeNote = ""; }, max: 4, submit: joinByCode },
     { kind: "action", label: "Join", run: joinByCode },
-    { kind: "text", label: () => codeNote || "Ask the host for the 4 letter code." },
   ] });
   menu.addScreen({ id: "lobby", title: "LOBBY", entries: [
-    { kind: "text", label: () => `Code  ${session?.room ?? ""}` },
-    { kind: "text", label: () => `Waiting for players ${session?.waiting.have ?? 0}/${session?.waiting.need ?? 0}` },
+    { kind: "text", label: "Code", value: () => session?.room ?? "" },
+    { kind: "text", label: "Waiting for players", value: () => `${session?.waiting.have ?? 0}/${session?.waiting.need ?? 0}` },
     ...[0, 1, 2, 3].map((i): import("./menu").Entry => ({
       kind: "text", hidden: () => i >= (session?.waiting.seats.length ?? 0), label: () => {
         const w = session!.waiting;
@@ -356,13 +357,12 @@ async function main() {
     { kind: "text", label: () => (session && session.slot === session.waiting.host ? "Start once every human seat is filled" : "Waiting for the host to start"),
       hidden: () => !!session && session.slot === session.waiting.host && session.waiting.canStart },
     { kind: "action", label: "Start game", run: () => session?.startNow(), hidden: () => !session || session.slot !== session.waiting.host || !session.waiting.canStart },
-    { kind: "text", label: () => inviteLink() },
     { kind: "action", label: () => (copied ? "Copied!" : "Copy invite link"), run: copyLink },
     { kind: "action", label: "Leave", run: () => leaveOnline() },
   ] });
   menu.addScreen({ id: "gamemenu", title: "GAME MENU", entries: [
-    { kind: "action", label: "Resume", run: resume },
     { kind: "text", label: () => (session?.room && session.room !== "ARENA" ? `Game ${session.room}` : session ? "The arena" : "Local game"), },
+    { kind: "action", label: "Resume", run: resume },
     { kind: "screen", label: "Leave game", screen: "confirmleave" },
     { kind: "screen", label: "Settings", screen: "settings" },
   ] });
@@ -375,6 +375,7 @@ async function main() {
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
     { kind: "choice", label: "Volume", options: () => Array.from({ length: 11 }, (_, i) => String(i * 10) + "%"), get: () => Math.round(sound.volume * 10),
       set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },
+    { kind: "choice", label: "Ping", options: () => ["Off", "On"], get: () => (showPing ? 1 : 0), set: (i) => { showPing = i === 1; } },
     { kind: "screen", label: "Controls", screen: "controls" },
   ] });
   const keys = () => touchMode;
@@ -671,7 +672,7 @@ async function main() {
     ctx.fillStyle = "#ccc"; ctx.font = "10px monospace";
     if (session) {
       const p = session.predictor!;
-      ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
+      if (showPing) ctx.fillText(`P${session.slot + 1}  ping ${Math.round(session.rtt)}ms (+-${Math.round(session.jitter)})  ahead ${session.ahead}  fix ${p.lastCorrection.toFixed(1)}px/${p.lastReplay}t${lag || loss ? `  SIM lag ${lag} loss ${loss}%` : ""}`, 4, layout.H - 4);
     } else if (!touchMode && (!document.getElementById("panel")!.classList.contains("hidden") || state.paused)) { // dev info: with the Tab panel open, or paused
       const ctrl = world.ships.map((_, i) => `P${i + 1}:${setup.controllers[i]}`).join(" ");
       ctx.fillText(`${ctrl}  tick ${world.tick}  ${tps}tps${state.paused ? "  PAUSED" : ""}${state.slow ? "  SLOW" : ""}`, 4, layout.H - 4);

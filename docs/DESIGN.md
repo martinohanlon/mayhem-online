@@ -364,7 +364,7 @@ The main menu also shows the **build id** as small print under the key hint: `ve
 
 | Part | What it shows or does |
 |---|---|
-| Code | the room code, XXXX, with the invite link and a copy button |
+| Code | the room code, XXXX, and a Copy invite link button (the link itself is not shown) |
 | Waiting for players | how many of the seats have a person: 1/X |
 | Start | host only: the host chooses when to start; seats nobody took are played by bots. There is no automatic start |
 

@@ -13,7 +13,7 @@ export type Entry =
   /** opens another screen */
   | { kind: "screen"; label: string; screen: string; hidden?: () => boolean }
   /** non-interactive text */
-  | { kind: "text"; label: string | (() => string); hidden?: () => boolean }
+  | { kind: "text"; label: string | (() => string); /** shown right-aligned in yellow, as a label and value (Code, ZWWP) */ value?: () => string; hidden?: () => boolean }
   /** a short line of text typed in (a real input element, so phones show their keyboard); Enter calls `submit` */
   | { kind: "input"; label: string; get: () => string; set: (v: string) => void; max: number; submit: () => void; hidden?: () => boolean };
 
@@ -150,15 +150,16 @@ export class Menu {
       if (e.kind === "input") {
         return `<div class="row${sel}" data-i="${i}"><span>${esc(e.label)}</span><input class="code" maxlength="${e.max}" value="${esc(e.get())}" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></div>`;
       }
-      if (e.kind === "text") return `<div class="row note${sel}">${esc(this.text(e.label))}</div>`;
+      if (e.kind === "text") return `<div class="row note${sel}"><span>${esc(this.text(e.label))}</span>${e.value ? `<span class="val">${esc(e.value())}</span>` : ""}</div>`;
       const arrow = e.kind === "screen" ? `<span class="val">&rsaquo;</span>` : "";
-      return `<div class="row${sel}" data-i="${i}"><span>${esc(e.kind === "action" ? this.text(e.label) : e.label)}</span>${arrow}</div>`;
+      return `<div class="row${e.kind === "action" ? " act" : ""}${sel}" data-i="${i}"><span>${esc(e.kind === "action" ? this.text(e.label) : e.label)}</span>${arrow}</div>`;
     }).join("");
     const canBack = this.stack.length > 1 || !!s.back;
     const hint = canBack ? "Esc back" : "";
     const back = this.touch && canBack ? `<div class="row" data-back="1"><span>&lsaquo; Back</span></div>` : "";
-    const help = this.touch ? "Tap to choose" : `&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}`;
-    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}${back}<div class="hint">${help}</div>${s.footer ? `<div class="hint foot">${esc(s.footer)}</div>` : ""}</div>`;
+    const help = this.touch ? "" : // a phone needs no hint: the buttons are plain to see
+       `&uarr;&darr; move &middot; &larr;&rarr; change &middot; Enter select ${hint ? "&middot; " + hint : ""}`;
+    this.root.innerHTML = `<div class="box"><h2>${esc(typeof s.title === "function" ? s.title() : s.title)}</h2>${rows}${back}${help ? `<div class="hint">${help}</div>` : ""}${s.footer ? `<div class="hint foot">${esc(s.footer)}</div>` : ""}</div>`;
     if (es[this.cursor]?.kind === "input") this.root.querySelector<HTMLInputElement>("input")?.focus(); // the field under the cursor takes the keyboard
   }
 }

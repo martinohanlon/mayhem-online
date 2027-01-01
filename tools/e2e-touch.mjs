@@ -164,7 +164,7 @@ try {
   const menuText = () => ev(`document.getElementById("menu").classList.contains("hidden") ? "(hidden)" : document.getElementById("menu").innerText`);
   let m = await menuText();
   check("the menu button opens the game menu", m.includes("GAME MENU") && m.includes("Resume"), m);
-  check("on a phone the menu says tap, not keys", m.includes("Tap to choose") && !m.includes("Enter select"), m);
+  check("on a phone the menu shows no key hints", !m.includes("Tap to choose") && !m.includes("Enter select"), m);
   await shot("phone-menu.png");
   const row = async (text) => JSON.parse(await ev(`(() => { const e = [...document.querySelectorAll("#menu .row")].find((r) => r.innerText.includes(${JSON.stringify(text)})); if (!e) return "null"; const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`));
   const tap = async (p) => { await touch("touchStart", [{ id: 4, x: Math.round(p.x), y: Math.round(p.y) }]); await touch("touchEnd", []); await wait(150); };

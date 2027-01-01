@@ -17,10 +17,12 @@
     #menu.hidden { display: none; }
     #menu .box { width: min(420px, 92vw); font-size: 16px; }
     #menu h2 { text-align: center; color: #8cf; letter-spacing: 3px; margin: 0 0 14px; }
-    #menu .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border: 1px solid transparent; cursor: pointer; user-select: none; }
+    /* things you can do (actions, choices, screens, the code field) are buttons: outlined, with a gap between them; information (.note) is plain, smaller, dimmer text with no box */
+    #menu .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; margin: 5px 0; border: 1px solid #345; border-radius: 6px; background: #0b1520; cursor: pointer; user-select: none; }
+    #menu .row.act { justify-content: center; }
     #menu .row.sel { border-color: #8cf; background: #123; color: #fff; }
     #menu .row.dis { opacity: .4; cursor: default; }
-    #menu .row.note { cursor: default; font-size: 15px; color: #e6edf5; padding: 4px 12px; }
+    #menu .row.note { cursor: default; font-size: 16px; color: #9ab; padding: 3px 12px; margin: 0; border-color: transparent; background: none; border-radius: 0; }
     #menu .val { color: #fd3; }
     #menu input.code { width: 5em; background: #000; color: #fd3; border: 1px solid #8cf; font: inherit; letter-spacing: 4px; text-transform: uppercase; text-align: center; padding: 2px 6px; }
     #menu .hint { margin-top: 14px; text-align: center; font-size: 11px; color: #999; }
