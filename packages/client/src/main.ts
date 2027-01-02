@@ -5,6 +5,7 @@ import {
 import { Sfx, sound } from "./audio";
 import { ClientSession, JoinRequest, NetMeter, SeatType, TIMED_MINUTES, linkRng, troubledConnection } from "@mayhem/shared";
 import { connectWebSocket } from "./net";
+import { registerSW } from "virtual:pwa-register";
 import { Menu } from "./menu";
 import { TouchControls, createTouchControls } from "./touch";
 import { createGamepads } from "./gamepad";
@@ -207,6 +208,7 @@ async function main() {
   addEventListener("keyup", (e) => { down.delete(e.code); if (isStepKey(e)) state.stepHeldSince = 0; });
   addEventListener("blur", () => down.clear());
   addEventListener("pointerdown", () => sfx.unlock());
+  addEventListener("touchend", () => sfx.unlock()); // older iOS only accepts a touchend as the gesture that unlocks sound
   const any = (c: string[]) => c.some((k) => down.has(k));
   const touchBits = () => touchUi?.bits() ?? 0;
   const pads = createGamepads(); // an Xbox (or any standard) pad: stick or D-pad turns, A or LT thrust, X or RT fire, B or LB shield, Start menu
@@ -307,6 +309,12 @@ async function main() {
     goOnline({ mode: "join", room: codeEntry });
   };
   let copied = false;
+  // the installed-app side (4.4): a new version waits in the service worker until the player taps Update; Android offers Install
+  let updateReady = false, updateSW: ((reload?: boolean) => Promise<void>) | null = null;
+  let installPrompt: (Event & { prompt: () => Promise<unknown> }) | null = null;
+  if (import.meta.env.PROD && "serviceWorker" in navigator) updateSW = registerSW({ onNeedRefresh() { updateReady = true; menu.render(); } });
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e as typeof installPrompt; menu.render(); });
+  addEventListener("appinstalled", () => { installPrompt = null; menu.render(); });
   const netMeter = new NetMeter(); // the signal bars on the game screen
   let showPing = false; // Settings > Ping: the online connection line at the foot of the screen (off by default)
   const inviteLink = () => `${location.origin}${location.pathname}?room=${session?.room ?? ""}`;
@@ -315,6 +323,7 @@ async function main() {
   };
 
   menu.addScreen({ id: "main", title: "MAYHEM ONLINE", footer: `version ${__BUILD__}`, entries: [
+    { kind: "action", label: "Update ready - tap to reload", run: () => { void updateSW?.(true); }, hidden: () => !updateReady },
     { kind: "action", label: "Quick play - online arena", run: () => goOnline({ mode: "arena" }) },
     { kind: "action", label: "Local play - split screen", run: () => { startMode = "local"; menu.push("start"); }, hidden: () => touchMode },
     { kind: "screen", label: "Online play", screen: "online" },
@@ -374,6 +383,7 @@ async function main() {
     { kind: "action", label: "No, keep playing", run: resume },
   ] });
   menu.addScreen({ id: "settings", title: "SETTINGS", entries: [
+    { kind: "action", label: "Install app", run: () => { void installPrompt?.prompt(); installPrompt = null; menu.render(); }, hidden: () => !installPrompt },
     { kind: "choice", label: "Sound", options: () => ["on", "muted"], get: () => (sound.muted ? 1 : 0), set: (i) => { sound.muted = i === 1; sfx.applyVolume(); panel?.refresh(); } },
     { kind: "choice", label: "Volume", options: () => Array.from({ length: 11 }, (_, i) => String(i * 10) + "%"), get: () => Math.round(sound.volume * 10),
       set: (i) => { sound.volume = i / 10; sfx.applyVolume(); panel?.refresh(); } },

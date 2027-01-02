@@ -53,7 +53,11 @@ export class Sfx {
   private lastShot: number[] = [];
   private lastBoom: number[] = []; // tick of each ship's last explosion sound
 
+  private hidden = false; // the page is in the background: the sound stops with it, and comes back on return
+  private silent: HTMLAudioElement | null = null;
+
   constructor(private base: string) {
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { this.hidden = document.hidden; this.sync(); });
     // fetch early; decoding needs an AudioContext, which browsers only allow after a user gesture
     for (const n of Object.keys(FILES) as Name[]) {
       fetch(this.base + FILES[n]).then((r) => r.arrayBuffer()).then((b) => { this.raw[n] = b; this.decodeAll(); }).catch(() => {});
@@ -67,18 +71,41 @@ export class Sfx {
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
+      // a limiter on the way out, so loops and an explosion together do not distort a small phone speaker
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
       this.applyVolume();
       this.decodeAll();
     }
-    if (this.ctx.state === "suspended" && !this.paused) void this.ctx.resume();
+    if (!this.silent) this.playInMediaChannel();
+    // "interrupted" is Safari's state after a call or Siri: like suspended, it needs a touch to come back
+    if (this.ctx.state !== "running" && !this.paused && !this.hidden) void this.ctx.resume();
+  }
+
+  /**
+   * iPhones mute Web Audio when the silent switch is on. A page that is playing an audio element (or says it is playing media)
+   * is in the media channel instead, which the switch does not mute: play a silent one, once, from the first touch.
+   */
+  private playInMediaChannel(): void {
+    try { (navigator as unknown as { audioSession?: { type: string } }).audioSession && ((navigator as unknown as { audioSession: { type: string } }).audioSession.type = "playback"); } catch { /* not supported */ }
+    if (this.silent || !matchMedia("(pointer: coarse)").matches) return; // phones and tablets only: on a desktop it would only light the tab's speaker icon
+    const el = new Audio("data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==");
+    el.loop = true; // 0.1 s of silence, not an empty clip: an empty one on a loop can spin the browser
+    this.silent = el;
+    void el.play().catch(() => { this.silent = null; }); // refused: the next touch tries again
+  }
+
+  /** the context runs only while the game is shown and not paused */
+  private sync(): void {
+    if (!this.ctx) return;
+    if (this.paused || this.hidden) void this.ctx.suspend(); else void this.ctx.resume();
   }
 
   private paused = false;
   setPaused(p: boolean): void {
     this.paused = p;
-    if (!this.ctx) return;
-    if (p) void this.ctx.suspend(); else void this.ctx.resume();
+    this.sync();
   }
 
   applyVolume(): void { if (this.master) this.master.gain.value = sound.muted ? 0 : sound.volume; }
@@ -178,7 +205,7 @@ export class Sfx {
 
   /** Call once after every sim tick. */
   onTick(w: World): void {
-    if (!this.ctx || !this.ready || this.paused) return;
+    if (!this.ctx || !this.ready || this.paused || this.hidden) return;
     while (this.loops.length < w.ships.length) this.loops.push({ thrust: { src: null, ticks: 0, off: 0 }, shield: { src: null, ticks: 0, off: 0 }, refuel: { src: null, ticks: 0, off: 0 } });
     this.ticks++;
     this.spatialise(w);

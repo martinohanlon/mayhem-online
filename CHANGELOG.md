@@ -6,6 +6,8 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ### Added
 
+- **The game is an installable app (PWA, 4.4):** a favicon and app icons (ship 2 with its thrust flame over stars; regenerate with `node tools/make-icons.cjs`), a web app manifest (fullscreen on a phone, portrait), a service worker that caches the game so it opens fast and works with no connection (playing still needs the server), an Install app row at the top of Settings where the browser offers it (Chrome and Edge, on Android and on a desktop), and an "Update ready - tap to reload" row on the main menu when a new version is waiting, so an update never reloads the page mid-match. The bottom controls and the menu button keep clear of the notch and the home bar.
+- **Mobile audio:** sound stops when the page goes to the background and returns on the next touch (also after a call or Siri on iPhone), the iPhone silent switch no longer mutes the game, sound also unlocks on `touchend` for older iOS, and a limiter on the output stops loops and explosions distorting small speakers.
 - **Idle players are removed** (build plan 3.17). A player who presses no turn, thrust, fire or shield for 60 seconds in the arena, or 120 in a hosted game (`IDLE_KICK_ARENA_SECONDS`, `IDLE_KICK_HOSTED_SECONDS`, 0 = never), gets a red "Still there?" banner for the last 15 seconds, then is removed with "Removed for inactivity" and a bot takes the ship. A dead ship, the game-over countdown and the lobby never count. The warning is an optional `idle` message, so the protocol version is unchanged.
 
 ### Changed

@@ -24,6 +24,7 @@ pnpm test           # Vitest, core + shared + server
 GOLDEN_UPDATE=1 pnpm --filter @mayhem/core test replay   # regenerate packages/client/public/golden (only when sim behaviour is changed on purpose)
 pnpm typecheck      # tsc for core, shared, server and client
 pnpm build
+node tools/e2e-pwa.mjs      # headless Edge on the built page: service worker, cache, offline (needs pnpm build and `vite preview --port 5198`; the port is E2E_PWA_PORT)
 node tools/e2e-menu.mjs     # headless Edge menu walk (needs vite on 5199 and PORT=8799 pnpm dev:server; the ports are E2E_* in .env); tools/e2e-touch.mjs is the phone one (headers say how)
 pnpm convert-assets # regenerate packages/client/public/assets (level bitmaps from assets-src/, the rest from ../mayhem; needs Python + Pillow)
 pnpm --filter @mayhem/server exec tsx ../../tools/bot-bases.ts   # bot-vs-bot win/death share per start base (measurement)
