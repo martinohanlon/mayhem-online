@@ -4,6 +4,10 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Changed
+
+- Between online matches the countdown is now 10 seconds (`REMATCH_DELAY_SECONDS`, was 5), and the game-over panel says how to leave: Esc on a desktop, the menu button on a phone, either of which goes straight to "Leave the game?" with Yes, leave first; No returns to the countdown.
+
 ## [0.3.0] - 2027-01-01
 
 Hardcore mode (walls that bounce and cost shield instead of killing), a finished match that holds still with a countdown to the next, a connection-quality icon and a menu tidy-up. **Wire protocol 9** (snapshots carry two new ship fields; a missing Hardcore setting now means Off, and the start message can carry the rematch delay): players with an older page open get "protocol mismatch" until they reload.

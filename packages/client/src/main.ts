@@ -243,6 +243,7 @@ async function main() {
   const openMenu = () => {
     if (session && (session.error || session.state === "closed")) { leaveOnline(); return; } // a failed join: back to the menu
     if (!started) { sfx.setPaused(true); menu.show("main"); return; } // the demo match behind the main menu runs silent
+    if (session && world.over) { menu.show("confirmleave"); return; } // between matches: Leave is the first row, Esc goes back to the countdown
     if (!session) { state.paused = true; sfx.setPaused(true); } // an online match does not pause for anyone
     menu.show("gamemenu");
   };
@@ -709,7 +710,7 @@ async function main() {
     ctx.fillStyle = col; ctx.font = "bold 26px monospace";
     ctx.fillText(world.winner < 0 ? "DRAW" : `PLAYER ${world.winner + 1} WINS`, layout.W / 2, py + 40);
     ctx.fillStyle = "#ddd"; ctx.font = "13px monospace";
-    ctx.fillText(session ? (session.rematchTicks > 0 ? `Next match in ${Math.max(1, Math.ceil((session.rematchTicks - world.overTick) / 40))}` : "Next match starts shortly") : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
+    ctx.fillText(session ? (session.rematchTicks > 0 ? `Next match in ${Math.max(1, Math.ceil((session.rematchTicks - world.overTick) / 40))} - ${touchMode ? "tap menu to leave" : "Esc to leave"}` : "Next match starts shortly") : touchMode ? "Back: menu" : "Enter or R: rematch     Esc: menu", layout.W / 2, py + 64);
     ctx.font = "bold 14px monospace";
     // finishing order: the winner first, then the rest on the match score (a timed game: kills, then fewer deaths; a lives game: lives left, then kills)
     const order = world.ships.map((_, i) => i).sort((a, b) => {

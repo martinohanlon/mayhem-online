@@ -54,7 +54,7 @@ export function readConfig(env: Record<string, string | undefined>, srcDir: stri
     arenaMinutes: int("ARENA_MINUTES", 5, 1, 60),
     arenaSeats: int("ARENA_SEATS", 4, 2, 4),
     maxRooms: int("MAX_ROOMS", 100, 1, 10000),
-    rematchDelaySeconds: int("REMATCH_DELAY_SECONDS", 5, 1, 120),
+    rematchDelaySeconds: int("REMATCH_DELAY_SECONDS", 10, 1, 120),
     heartbeatMs: int("HEARTBEAT_MS", 5000, 500, 60000),
   };
 }
