@@ -8,7 +8,7 @@ const src = join(process.cwd(), "src"); // packages/server/src
 describe("server config", () => {
   it("needs no environment: every setting has its current default", () => {
     const c = readConfig({}, src);
-    expect(c).toMatchObject({ port: 8787, host: "0.0.0.0", arenaLevel: 1, arenaSkill: "easy", arenaMinutes: 5, arenaSeats: 4, maxRooms: 100, rematchDelaySeconds: 10, heartbeatMs: 5000 });
+    expect(c).toMatchObject({ port: 8787, host: "0.0.0.0", arenaLevel: 1, arenaSkill: "easy", arenaMinutes: 5, arenaSeats: 4, maxRooms: 100, rematchDelaySeconds: 10, idleKickArenaSeconds: 60, idleKickHostedSeconds: 120, heartbeatMs: 5000 });
   });
 
   it("treats an empty value as unset (compose passes empty strings)", () => {
@@ -34,10 +34,10 @@ describe("server config", () => {
     const root = parse(".env.example");
     const deploy = parse("deploy/.env.example");
     const d = readConfig({}, src);
-    const defaults: Record<string, string> = { PORT: "8787", HOST: "0.0.0.0", ARENA_LEVEL: "1", ARENA_SKILL: "easy", ARENA_MINUTES: "5", ARENA_SEATS: "4", MAX_ROOMS: "100", REMATCH_DELAY_SECONDS: "10", HEARTBEAT_MS: "5000" };
+    const defaults: Record<string, string> = { PORT: "8787", HOST: "0.0.0.0", ARENA_LEVEL: "1", ARENA_SKILL: "easy", ARENA_MINUTES: "5", ARENA_SEATS: "4", MAX_ROOMS: "100", REMATCH_DELAY_SECONDS: "10", IDLE_KICK_ARENA_SECONDS: "60", IDLE_KICK_HOSTED_SECONDS: "120", HEARTBEAT_MS: "5000" };
     for (const [k, v] of Object.entries(defaults)) expect(root[k], `.env.example ${k}`).toBe(v);
     expect(d.port).toBe(8787);
-    for (const k of ["ARENA_LEVEL", "ARENA_SKILL", "ARENA_MINUTES", "ARENA_SEATS", "MAX_ROOMS", "REMATCH_DELAY_SECONDS", "HEARTBEAT_MS"]) expect(deploy[k], `deploy/.env.example ${k}`).toBe(defaults[k]);
+    for (const k of ["ARENA_LEVEL", "ARENA_SKILL", "ARENA_MINUTES", "ARENA_SEATS", "MAX_ROOMS", "REMATCH_DELAY_SECONDS", "IDLE_KICK_ARENA_SECONDS", "IDLE_KICK_HOSTED_SECONDS", "HEARTBEAT_MS"]) expect(deploy[k], `deploy/.env.example ${k}`).toBe(defaults[k]);
     expect(deploy.GAME_PORT).toBe("8787");
     expect(deploy.TUNNEL_TOKEN).toBe(""); // the one setting with no default, and never committed with a value
   });

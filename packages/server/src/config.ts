@@ -20,6 +20,9 @@ export interface ServerConfig {
   maxRooms: number;
   /** a finished match restarts this many seconds later */
   rematchDelaySeconds: number;
+  /** seconds of no input before a player is removed (0 = never), in the arena and in hosted games */
+  idleKickArenaSeconds: number;
+  idleKickHostedSeconds: number;
   /** ping interval for the websocket keepalive */
   heartbeatMs: number;
 }
@@ -55,6 +58,8 @@ export function readConfig(env: Record<string, string | undefined>, srcDir: stri
     arenaSeats: int("ARENA_SEATS", 4, 2, 4),
     maxRooms: int("MAX_ROOMS", 100, 1, 10000),
     rematchDelaySeconds: int("REMATCH_DELAY_SECONDS", 10, 1, 120),
+    idleKickArenaSeconds: int("IDLE_KICK_ARENA_SECONDS", 60, 0, 3600),
+    idleKickHostedSeconds: int("IDLE_KICK_HOSTED_SECONDS", 120, 0, 3600),
     heartbeatMs: int("HEARTBEAT_MS", 5000, 500, 60000),
   };
 }

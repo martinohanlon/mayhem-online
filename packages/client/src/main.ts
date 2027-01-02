@@ -594,7 +594,8 @@ async function main() {
   function drawStatus() {
     const s = session!;
     const lines: string[] = [];
-    if (s.error) lines.push(`Could not play: ${s.error}`, `${backKey}: back to the menu`);
+    if (s.error === "Removed for inactivity") lines.push(s.error, `${backKey}: back to the menu`);
+    else if (s.error) lines.push(`Could not play: ${s.error}`, `${backKey}: back to the menu`);
     else if (s.state === "connecting") lines.push(`Connecting to ${netUrl} ...`);
     else if (s.state === "preparing") lines.push("Loading level ...");
     else if (s.state === "syncing") lines.push("Measuring connection ...");
@@ -672,6 +673,7 @@ async function main() {
     vs.forEach((shipIdx, k) => drawView(layout.views[k], shipIdx, alpha));
     if (layout.mini.w > 0) drawMinimap(layout.mini, alpha);
     drawScoreboard();
+    if (session && session.idleUntil > 0) drawIdleWarning(session.idleUntil);
 
     ctx.fillStyle = "#ccc"; ctx.font = "10px monospace";
     if (session) {
@@ -698,6 +700,19 @@ async function main() {
       ctx.fillRect(x + i * 6, y + 10 - (i + 1) * 3, 4, (i + 1) * 3 + 2);
     }
     if (q === 3) { ctx.strokeStyle = "#f44"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 1, y + 1); ctx.lineTo(x + 17, y + 12); ctx.moveTo(x + 17, y + 1); ctx.lineTo(x - 1, y + 12); ctx.stroke(); }
+  }
+
+  /** The server is about to remove you for pressing nothing: a red banner across the middle with the seconds left. */
+  function drawIdleWarning(until: number) {
+    const secs = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+    const w = Math.min(layout.W - 16, 300), h = 44, x = Math.round((layout.W - w) / 2), y = Math.round(layout.H / 2 - h / 2);
+    ctx.fillStyle = "#300e"; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#f44"; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "bold 14px monospace";
+    ctx.fillText(`Still there? Removed in ${secs}`, layout.W / 2, y + 19);
+    ctx.fillStyle = "#fbb"; ctx.font = "11px monospace";
+    ctx.fillText(touchMode ? "Touch the controls to stay" : "Press any game key to stay", layout.W / 2, y + 35);
+    ctx.textAlign = "left";
   }
 
   function drawGameOver() {

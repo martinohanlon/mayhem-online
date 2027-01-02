@@ -20,6 +20,10 @@ export interface RoomOptions {
   snapshotEvery?: number;
   /** a finished match restarts this many ticks after it ended (200 = 5 s) */
   rematchAfterTicks?: number;
+  /** a human who sends no turn, thrust, fire or shield for this many ticks while their ship is alive in a running match is removed (0 = never) */
+  idleKickTicks?: number;
+  /** the warning starts this many ticks before the removal */
+  idleWarnTicks?: number;
   /** inputs more than this many ticks ahead of the server are ignored */
   maxAhead?: number;
   /** always-on: starts at once with bots, never closes, and stands still while no human is in it */
@@ -40,6 +44,9 @@ interface Seat {
   latestTick: number;
   latestInput: number;
   stats: { applied: number; substituted: number; late: number };
+  /** consecutive ticks with no input while the ship was alive in a running match, and whether the warning is showing */
+  idleTicks: number;
+  idleWarned: boolean;
 }
 
 /**
@@ -68,7 +75,7 @@ export class Room {
     this.code = o.code ?? "";
     this.settings = { ...o.settings };
     this.opts = {
-      seed: () => (Math.random() * 4294967296) >>> 0, snapshotEvery: 2, rematchAfterTicks: 200, maxAhead: 120, persistent: false, onEmpty: undefined,
+      seed: () => (Math.random() * 4294967296) >>> 0, snapshotEvery: 2, rematchAfterTicks: 200, maxAhead: 120, idleKickTicks: 0, idleWarnTicks: 600, persistent: false, onEmpty: undefined,
       levels: 6, rotate: false, random: Math.random,
       ...Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== "settings" && k !== "code")), // an undefined option keeps its default
     } as typeof this.opts;
@@ -154,7 +161,7 @@ export class Room {
         if (m.protocol !== PROTOCOL_VERSION) { this.send(conn, { type: "error", message: "protocol mismatch" }); conn.close(); return; }
         const slot = this.pickSlot();
         if (slot < 0) { this.send(conn, { type: "error", message: this.world ? "game already started" : "room full" }); conn.close(); return; }
-        this.seats[slot] = { conn, slot, ready: false, active: false, buffer: new Map(), latestTick: -1, latestInput: 0, stats: { applied: 0, substituted: 0, late: 0 } };
+        this.seats[slot] = { conn, slot, ready: false, active: false, buffer: new Map(), latestTick: -1, latestInput: 0, stats: { applied: 0, substituted: 0, late: 0 }, idleTicks: 0, idleWarned: false };
         this.send(conn, { type: "welcome", protocol: PROTOCOL_VERSION, slot, ships: this.ships, level: this.level, room: this.code, seats: this.settings.seats });
         this.broadcastWait();
         break;
@@ -225,7 +232,7 @@ export class Room {
     for (let i = 0; i < n; i++) {
       const s = this.seats[i];
       s?.buffer.clear();
-      if (s) { s.latestTick = -1; s.latestInput = 0; s.active = s.ready; }
+      if (s) { s.latestTick = -1; s.latestInput = 0; s.idleTicks = 0; s.idleWarned = false; s.active = s.ready; }
       this.bots[i] = s?.active ? null : this.newBot();
     }
     const bots = this.botFlags();
@@ -247,6 +254,7 @@ export class Room {
     if (!w) return; // waiting in the lobby: nothing runs until the host starts
     if (this.opts.persistent && !this.seats.some((s) => s?.active)) return; // nobody is watching: stand still
     const t = w.tick;
+    this.watchIdle(w, t); // before the inputs are taken out of the buffers
     const inputs = this.seats.map((s, i) => {
       if (!s?.active) { const b = this.bots[i]; return b && !w.ships[i].out ? botInput(w, i, b) : 0; }
       const b = s.buffer.get(t);
@@ -259,6 +267,37 @@ export class Room {
     this.applied = inputs;
     if (w.tick % this.opts.snapshotEvery === 0) this.broadcastSnapshot(w);
     if (w.over && w.overTick >= this.opts.rematchAfterTicks) this.startMatch();
+  }
+
+  /**
+   * Idle watch (3.17). Only a human whose ship is alive in a running match counts: a dead ship, the game-over countdown and
+   * the lobby never do. Any turn, thrust, fire or shield resets the clock; an input that did not arrive counts as none, so a
+   * locked phone or a hidden tab is idle even though the server keeps repeating its last input.
+   */
+  private watchIdle(w: World, t: number): void {
+    const limit = this.opts.idleKickTicks;
+    if (limit <= 0) return;
+    for (const s of [...this.seats]) {
+      if (!s || !s.active) continue;
+      const ship = w.ships[s.slot];
+      if (w.over || ship.explode || ship.out) continue; // not counted, and not reset
+      const b = s.buffer.get(t);
+      if (b !== undefined && b !== 0) {
+        s.idleTicks = 0;
+        if (s.idleWarned) { s.idleWarned = false; this.send(s.conn, { type: "idle", seconds: 0 }); }
+        continue;
+      }
+      s.idleTicks++;
+      if (!s.idleWarned && s.idleTicks >= limit - this.opts.idleWarnTicks) {
+        s.idleWarned = true;
+        this.send(s.conn, { type: "idle", seconds: Math.ceil((limit - s.idleTicks) / 40) });
+      }
+      if (s.idleTicks >= limit) {
+        this.send(s.conn, { type: "error", message: "Removed for inactivity" });
+        s.conn.close();
+        this.onClose(s.conn); // the seat goes and a bot takes the ship (the socket's own close event then finds no seat)
+      }
+    }
   }
 
   private broadcastSnapshot(w: World): void {

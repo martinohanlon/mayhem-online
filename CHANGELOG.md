@@ -4,6 +4,10 @@ All notable changes to Mayhem Online. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- **Idle players are removed** (build plan 3.17). A player who presses no turn, thrust, fire or shield for 60 seconds in the arena, or 120 in a hosted game (`IDLE_KICK_ARENA_SECONDS`, `IDLE_KICK_HOSTED_SECONDS`, 0 = never), gets a red "Still there?" banner for the last 15 seconds, then is removed with "Removed for inactivity" and a bot takes the ship. A dead ship, the game-over countdown and the lobby never count. The warning is an optional `idle` message, so the protocol version is unchanged.
+
 ### Changed
 
 - Between online matches the countdown is now 10 seconds (`REMATCH_DELAY_SECONDS`, was 5), and the game-over panel says how to leave: Esc on a desktop, the menu button on a phone, either of which goes straight to "Leave the game?" with Yes, leave first; No returns to the countdown.

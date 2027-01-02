@@ -82,6 +82,8 @@ export type ControlMessage =
   | { type: "start"; config: MatchConfig; tick: number; bots: boolean[]; /** ticks the finished match waits before the next one starts (for the countdown); absent from older servers */ rematchTicks?: number }
   /** server -> client (in a running match): someone took a ship over from a bot, or left and a bot took it back; `bots` is the new list */
   | { type: "who"; bots: boolean[] }
+  /** server -> client: you have not pressed anything for a while and will be removed in `seconds`; 0 = you are active again (warning over). Older clients ignore it. */
+  | { type: "idle"; seconds: number }
   /** clocks: the client sends t (its own ms), the server answers with the same t and its current tick */
   | { type: "ping"; t: number }
   | { type: "pong"; t: number; tick: number }

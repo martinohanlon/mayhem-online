@@ -18,6 +18,8 @@ export interface LobbyOptions {
   arena?: { level: number; /** match length, default 5 */ minutes?: number; /** ships in the arena, default 4 */ seats?: number } | null;
   /** a finished match restarts this many ticks later, in every room (default 200 = 5 s) */
   rematchAfterTicks?: number;
+  /** ticks of no input before a player is removed, in the arena and in hosted games (0 = never); see Room */
+  idleKickTicks?: { arena?: number; hosted?: number };
 }
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: they look like 1 and 0
@@ -26,7 +28,7 @@ const randomCode = (): string => Array.from({ length: 4 }, () => LETTERS[Math.fl
 /** Makes the room for each new connection: create a hosted game, join one by its code, or drop into the arena. */
 export class Lobby {
   readonly rooms = new Map<string, Room>();
-  private o: Required<Omit<LobbyOptions, "botSkill" | "seed" | "arena" | "rematchAfterTicks">> & Pick<LobbyOptions, "botSkill" | "seed" | "arena" | "rematchAfterTicks">;
+  private o: Required<Omit<LobbyOptions, "botSkill" | "seed" | "arena" | "rematchAfterTicks" | "idleKickTicks">> & Pick<LobbyOptions, "botSkill" | "seed" | "arena" | "rematchAfterTicks" | "idleKickTicks">;
   private arena: Room | null = null;
 
   constructor(o: LobbyOptions) {
@@ -36,7 +38,7 @@ export class Lobby {
       const settings = normalizeSettings({ seats: ["human", ...Array.from({ length: seats - 1 }, () => "any" as const)], level: o.arena.level, skill: o.botSkill }, this.o.levels);
       settings.seats[0] = "any";
       settings.minutes = o.arena.minutes ?? 5; // a rolling timed game (5 minutes by default); the map changes every match
-      this.arena = new Room({ code: "ARENA", persistent: true, rotate: true, levels: this.o.levels, settings, makeWorld: o.makeWorld, seed: o.seed, rematchAfterTicks: o.rematchAfterTicks });
+      this.arena = new Room({ code: "ARENA", persistent: true, rotate: true, levels: this.o.levels, settings, makeWorld: o.makeWorld, seed: o.seed, rematchAfterTicks: o.rematchAfterTicks, idleKickTicks: o.idleKickTicks?.arena });
       this.rooms.set("ARENA", this.arena);
     }
   }
@@ -79,7 +81,7 @@ export class Lobby {
     const settings = normalizeSettings(m.settings, this.o.levels);
     let code = this.o.makeCode();
     while (this.rooms.has(code)) code = this.o.makeCode();
-    const room = new Room({ code, settings, levels: this.o.levels, random: this.o.random, makeWorld: this.o.makeWorld, seed: this.o.seed, rematchAfterTicks: this.o.rematchAfterTicks, onEmpty: () => { this.rooms.delete(code); } });
+    const room = new Room({ code, settings, levels: this.o.levels, random: this.o.random, makeWorld: this.o.makeWorld, seed: this.o.seed, rematchAfterTicks: this.o.rematchAfterTicks, idleKickTicks: this.o.idleKickTicks?.hosted, onEmpty: () => { this.rooms.delete(code); } });
     this.rooms.set(code, room);
     return room;
   }

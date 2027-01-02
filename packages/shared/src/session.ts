@@ -51,6 +51,8 @@ export class ClientSession {
   room = "";
   /** which ships are bots in the current match */
   bots: boolean[] = [];
+  /** the clock's reading when the server will remove you for inactivity, or 0 when there is no warning (the server's `idle` message) */
+  idleUntil = 0;
   /** ticks a finished match waits for the next one (from the server's start message; 0 if it did not say) */
   rematchTicks = 0;
   /** another person took ship `slot` over from a bot (`joined`), or left and a bot has it again */
@@ -144,6 +146,7 @@ export class ClientSession {
         break;
       }
       case "error": this.error = m.message; this.close(); break;
+      case "idle": this.idleUntil = m.seconds > 0 ? this.o.clock() + m.seconds * 1000 : 0; break;
       case "bye": this.close(); break;
       default: break;
     }

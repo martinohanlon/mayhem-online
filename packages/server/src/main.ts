@@ -22,6 +22,7 @@ const lobby = new Lobby({
   makeWorld: worldFactory(assets), maxRooms: cfg.maxRooms, botSkill: cfg.arenaSkill,
   arena: cfg.arenaLevel > 0 ? { level: cfg.arenaLevel, minutes: cfg.arenaMinutes, seats: cfg.arenaSeats } : null,
   rematchAfterTicks: cfg.rematchDelaySeconds * 40,
+  idleKickTicks: { arena: cfg.idleKickArenaSeconds * 40, hosted: cfg.idleKickHostedSeconds * 40 },
 });
 
 const MIME: Record<string, string> = {

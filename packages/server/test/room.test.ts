@@ -122,6 +122,46 @@ describe("room", () => {
     expect(g.clients[0].rematchTicks).toBe(200);
   });
 
+  it("removes a player who presses nothing, with a warning first, and a bot takes the ship", () => {
+    const g = makeGame(2, link(0), { idleKickTicks: 400, idleWarnTicks: 80 }); // 10 s, warned for the last 2 s
+    g.inputs[1] = tap; // player 2 plays; player 1 sits
+    g.run(1500); // the match has started
+    expect(g.clients[0].state).toBe("playing");
+    expect(g.clients[0].idleUntil).toBe(0);
+    g.run(8500); // about 8 s idle: inside the warning
+    expect(g.clients[0].state).toBe("playing");
+    expect(g.clients[0].idleUntil).toBeGreaterThan(0);
+    g.run(3000);
+    expect(g.clients[0].state).toBe("closed");
+    expect(g.clients[0].error).toBe("Removed for inactivity");
+    expect(g.room.seats[0]).toBeNull();
+    expect(g.clients[1].state).toBe("playing");
+    expect(g.clients[1].bots[0]).toBe(true); // a bot has the ship
+  });
+
+  it("a player who keeps pressing is never removed, and pressing after the warning cancels it", () => {
+    const g = makeGame(2, link(0), { idleKickTicks: 400, idleWarnTicks: 80 });
+    g.inputs[0] = tap; g.inputs[1] = tap;
+    g.run(30000);
+    expect(g.clients.map((c) => c.state)).toEqual(["playing", "playing"]);
+    expect(g.clients[0].idleUntil).toBe(0);
+    // stops for a while (warned), then presses again before the limit
+    let sit = false;
+    g.inputs[0] = (t) => (sit ? 0 : tap(t));
+    sit = true; g.run(8500);
+    expect(g.clients[0].idleUntil).toBeGreaterThan(0);
+    sit = false; g.run(1000);
+    expect(g.clients[0].idleUntil).toBe(0);
+    g.run(10000);
+    expect(g.clients[0].state).toBe("playing");
+  });
+
+  it("does nothing while the limit is off (the default)", () => {
+    const g = makeGame(2, link(0));
+    g.run(60000);
+    expect(g.clients.map((c) => c.state)).toEqual(["playing", "playing"]);
+  });
+
   it("restarts a finished match after the rematch delay", () => {
     const g = makeGame(2, link(0));
     g.run(1000);
